@@ -44,4 +44,11 @@ classic and block checkouts and put back by their link, the site chat, tags. `te
 the test site only) lets a spec send the queue or age the carts at once. Pictures of every screen are kept in
 `tests/e2e/.screens`.
 
-Stop the site with `npx wp-env stop`.
+The same on the oldest versions the plugin supports (WordPress 6.4, WooCommerce 8.2, PHP 7.4; `tests/e2e/oldest`,
+on http://localhost:8890):
+
+```bash
+OLDEST=1 bin/test-e2e.sh
+```
+
+Stop a site with `npx wp-env stop` (in `tests/e2e/oldest` for the oldest one).

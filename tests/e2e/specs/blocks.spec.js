@@ -33,7 +33,16 @@ async function openEditor( page ) {
 	) {
 		await patterns.getByRole( 'button', { name: 'Close' } ).first().click();
 	}
-	const canvas = page.frameLocator( 'iframe[name="editor-canvas"]' );
+	// WordPress frames the editor's canvas when every block allows it (7.x here; not 6.4 with WooCommerce 8.2).
+	await page
+		.locator( 'iframe[name="editor-canvas"], .editor-post-title__input' )
+		.first()
+		.waitFor();
+	const framed =
+		( await page.locator( 'iframe[name="editor-canvas"]' ).count() ) > 0;
+	const canvas = framed
+		? page.frameLocator( 'iframe[name="editor-canvas"]' )
+		: page;
 	await canvas
 		.locator( '.editor-post-title__input, h1[contenteditable]' )
 		.first()
@@ -69,6 +78,25 @@ async function insert( page, name ) {
 		.getByRole( 'option', { name } )
 		.first()
 		.click();
+	// WordPress 6.4 keeps the inserter open: closed, with the block's settings beside it.
+	if ( await search.isVisible().catch( () => false ) ) {
+		await page
+			.getByRole( 'button', {
+				name: /Block Inserter|Toggle block inserter/i,
+			} )
+			.first()
+			.click();
+	}
+	const settings = page.getByRole( 'button', {
+		name: 'Settings',
+		exact: true,
+	} );
+	if (
+		( await settings.count() ) &&
+		( await settings.first().getAttribute( 'aria-pressed' ) ) === 'false'
+	) {
+		await settings.first().click();
+	}
 }
 
 test( 'the CRM form block shows the real form in the editor and on the page', async ( {

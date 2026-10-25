@@ -9,7 +9,9 @@ const { reset, connect } = require( '../helpers' );
 
 const wp = ( ...args ) =>
 	execFileSync( 'npx', [ 'wp-env', 'run', 'cli', '--', 'wp', ...args ], {
-		cwd: path.resolve( __dirname, '../../..' ),
+		cwd: process.env.WP_ENV_DIR
+			? path.resolve( process.env.WP_ENV_DIR )
+			: path.resolve( __dirname, '../../..' ),
 		stdio: 'ignore',
 	} );
 

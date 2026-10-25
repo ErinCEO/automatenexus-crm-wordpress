@@ -2,7 +2,7 @@
  * Connecting with the Connect button, cancelling, a pasted key, disconnecting.
  */
 const { test, expect } = require( '@playwright/test' );
-const { CRM, reset, connect, crmState } = require( '../helpers' );
+const { CRM, SITE, reset, connect, crmState } = require( '../helpers' );
 
 test.beforeEach( async ( { request } ) => {
 	await reset( request );
@@ -42,10 +42,10 @@ test( 'connects through the CRM with PKCE and comes back connected', async ( {
 		/^http:\/\/localhost:9123\/connect\/wordpress\?/
 	);
 	const asked = new URL( page.url() ).searchParams;
-	expect( asked.get( 'site' ) ).toBe( 'http://localhost:8888' );
+	expect( asked.get( 'site' ) ).toBe( SITE );
 	expect( asked.get( 'name' ) ).toBe( 'Bloom & Stem' );
 	expect( asked.get( 'return' ) ).toBe(
-		'http://localhost:8888/wp-admin/admin.php?page=automatenexus-crm'
+		SITE + '/wp-admin/admin.php?page=automatenexus-crm'
 	);
 	expect( asked.get( 'state' ) ).toMatch( /^[0-9a-f]{32}$/ );
 	expect( asked.get( 'challenge' ) ).toMatch( /^[A-Za-z0-9_-]{43}$/ );
@@ -54,7 +54,7 @@ test( 'connects through the CRM with PKCE and comes back connected', async ( {
 
 	await page.getByRole( 'link', { name: 'Connect site' } ).click();
 	await expect( page ).toHaveURL(
-		'http://localhost:8888/wp-admin/admin.php?page=automatenexus-crm'
+		SITE + '/wp-admin/admin.php?page=automatenexus-crm'
 	);
 	await expect(
 		page.getByText( 'Connected to Bloom & Stem · Main workspace.' )

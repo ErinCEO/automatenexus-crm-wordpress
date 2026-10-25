@@ -1,11 +1,11 @@
 /**
- * The store: an order from an ad through the block checkout (the CRM gets it
+ * The store: an order from an ad through the store's checkout (the CRM gets it
  * with the visit, and the pixel's Purchase carries the order's event ID), a
  * refund made in the admin, and a cart left at the classic checkout that is
  * sent as abandoned, put back by its link and recovered when it is bought.
  */
 const { test, expect } = require( '@playwright/test' );
-const { reset, connect, send, events } = require( '../helpers' );
+const { SITE, reset, connect, send, events } = require( '../helpers' );
 
 const guest = { storageState: { cookies: [], origins: [] } };
 
@@ -34,6 +34,58 @@ async function addPeonyBox( page ) {
 	).toBeVisible();
 }
 
+/**
+ * Fills the checkout on the page, the block one or the classic one, and places
+ * the order (cash on delivery). The state stays the store's own.
+ *
+ * @param {Object} page   The page, at a checkout.
+ * @param {Object} person email, first, last, address, city, zip, phone.
+ * @return {Promise<number>} The order's id.
+ */
+async function placeOrder( page, person ) {
+	const classic =
+		( await page.locator( 'form.woocommerce-checkout' ).count() ) > 0;
+	if ( classic ) {
+		const fields = {
+			billing_email: person.email,
+			billing_first_name: person.first,
+			billing_last_name: person.last,
+			billing_address_1: person.address,
+			billing_city: person.city,
+			billing_postcode: person.zip,
+			billing_phone: person.phone,
+		};
+		for ( const [ id, value ] of Object.entries( fields ) ) {
+			const field = page.locator( '#' + id );
+			if ( ( await field.count() ) && ! ( await field.inputValue() ) ) {
+				await field.fill( value );
+			}
+		}
+		await page.locator( '#place_order' ).click();
+	} else {
+		const email = page.getByLabel( 'Email address' );
+		if ( ! ( await email.inputValue() ) ) {
+			await email.fill( person.email );
+		}
+		await page.getByLabel( 'First name' ).fill( person.first );
+		await page.getByLabel( 'Last name' ).fill( person.last );
+		await page
+			.getByLabel( 'Address', { exact: true } )
+			.fill( person.address );
+		await page.getByLabel( 'City' ).fill( person.city );
+		await page.getByLabel( /ZIP Code|Postcode/ ).fill( person.zip );
+		const phone = page.getByLabel( /^Phone/ );
+		if ( await phone.count() ) {
+			await phone.first().fill( person.phone );
+		}
+		await page.getByRole( 'button', { name: /Place Order/i } ).click();
+	}
+	await expect( page ).toHaveURL( /order-received\/(\d+)/, {
+		timeout: 60000,
+	} );
+	return Number( page.url().match( /order-received\/(\d+)/ )[ 1 ] );
+}
+
 let orderId;
 
 test.describe.configure( { mode: 'serial' } );
@@ -45,7 +97,7 @@ test.beforeAll( async ( { browser, request } ) => {
 	await admin.close();
 } );
 
-test( 'an order through the block checkout reaches the CRM with its visit and the pixel uses its event ID', async ( {
+test( 'an order through the store checkout reaches the CRM with its visit and the pixel uses its event ID', async ( {
 	browser,
 	request,
 } ) => {
@@ -65,25 +117,17 @@ test( 'an order through the block checkout reaches the CRM with its visit and th
 		.toBe( true );
 	await addPeonyBox( page );
 
+	// The store's own checkout page: the block checkout on WooCommerce 11, the classic one on 8.2.
 	await page.goto( '/checkout/' );
-	await page.getByLabel( 'Email address' ).fill( 'maya@example.com' );
-	await page.getByLabel( 'First name' ).fill( 'Maya' );
-	await page.getByLabel( 'Last name' ).fill( 'Chen' );
-	await page.getByLabel( 'Address', { exact: true } ).fill( '1 Rose Lane' );
-	await page.getByLabel( 'City' ).fill( 'Portland' );
-	const state = page.getByLabel( 'State', { exact: true } );
-	if ( await state.isVisible() ) {
-		await state.selectOption( { label: 'Oregon' } ).catch( async () => {
-			await state.fill( 'Oregon' );
-			await page.keyboard.press( 'Enter' );
-		} );
-	}
-	await page.getByLabel( /ZIP Code|Postcode/ ).fill( '97201' );
-	await page.getByRole( 'button', { name: /Place Order/i } ).click();
-	await expect( page ).toHaveURL( /order-received\/(\d+)/, {
-		timeout: 60000,
+	orderId = await placeOrder( page, {
+		email: 'maya@example.com',
+		first: 'Maya',
+		last: 'Chen',
+		address: '1 Rose Lane',
+		city: 'Portland',
+		zip: '97201',
+		phone: '5550100',
 	} );
-	orderId = Number( page.url().match( /order-received\/(\d+)/ )[ 1 ] );
 
 	// The pixel's Purchase on the thank-you page.
 	// The pixel runs from the page's footer: wait for it.
@@ -241,7 +285,7 @@ test( 'a cart left at the classic checkout is sent as abandoned, put back by its
 		},
 	] );
 	expect( left.data.recovery_url ).toMatch(
-		/^http:\/\/localhost:8888\/\?ancrm_cart=[0-9a-f]{32}$/
+		new RegExp( '^' + SITE + '/\\?ancrm_cart=[0-9a-f]{32}$' )
 	);
 
 	// The link from the CRM's email, opened later in another browser.
@@ -251,28 +295,21 @@ test( 'a cart left at the classic checkout is sent as abandoned, put back by its
 	await shopper.goto( left.data.recovery_url + '&utm_source=crm' );
 	await expect( shopper ).toHaveURL( /\/checkout\/\?utm_source=crm/ );
 	await expect( shopper.getByText( 'Peony box' ).first() ).toBeVisible();
-	await expect( shopper.getByLabel( 'Email address' ) ).toHaveValue(
-		'jo@example.com'
-	);
-
-	await shopper.getByLabel( 'Last name' ).fill( 'Rivera' );
-	await shopper.getByLabel( 'Address', { exact: true } ).fill( '9 Elm St' );
-	await shopper.getByLabel( 'City' ).fill( 'Austin' );
-	const state = shopper.getByLabel( 'State', { exact: true } );
-	if ( await state.isVisible() ) {
-		await state.selectOption( { label: 'Texas' } ).catch( async () => {
-			await state.fill( 'Texas' );
-			await shopper.keyboard.press( 'Enter' );
-		} );
-	}
-	await shopper.getByLabel( /ZIP Code|Postcode/ ).fill( '73301' );
-	await shopper.getByRole( 'button', { name: /Place Order/i } ).click();
-	await expect( shopper ).toHaveURL( /order-received\/(\d+)/, {
-		timeout: 60000,
+	await expect(
+		shopper
+			.locator( '#billing_email' )
+			.or( shopper.getByLabel( 'Email address' ) )
+			.first()
+	).toHaveValue( 'jo@example.com' );
+	const bought = await placeOrder( shopper, {
+		email: 'jo@example.com',
+		first: 'Jo',
+		last: 'Rivera',
+		address: '9 Elm St',
+		city: 'Austin',
+		zip: '73301',
+		phone: '5550111',
 	} );
-	const bought = Number(
-		shopper.url().match( /order-received\/(\d+)/ )[ 1 ]
-	);
 	await back.close();
 
 	await send( request );
@@ -294,7 +331,7 @@ test( 'an email typed at the block checkout is enough to follow the cart', async
 	const page = await context.newPage();
 	await quietMeta( page );
 	await addPeonyBox( page );
-	await page.goto( '/checkout/' );
+	await page.goto( '/block-checkout/' );
 	const handed = page.waitForResponse(
 		( r ) =>
 			/wc\/store\/v1\/(cart\/update-customer|batch)/.test( r.url() ) &&

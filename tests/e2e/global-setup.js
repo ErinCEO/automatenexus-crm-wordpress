@@ -7,7 +7,10 @@ const path = require( 'path' );
 const fs = require( 'fs' );
 const { chromium } = require( '@playwright/test' );
 
-const root = path.resolve( __dirname, '../..' );
+const root = process.env.WP_ENV_DIR
+	? path.resolve( process.env.WP_ENV_DIR )
+	: path.resolve( __dirname, '../..' );
+const base = process.env.WP_BASE_URL || 'http://localhost:8888';
 
 function wp( args ) {
 	return execFileSync(
@@ -23,6 +26,29 @@ function option( name, value, ...more ) {
 		wp( [ 'option', 'update', name, value, ...more ] );
 	} catch {
 		// Already as wanted.
+	}
+}
+
+// A page, made once.
+function page( slug, title, content ) {
+	if (
+		! wp( [
+			'post',
+			'list',
+			'--post_type=page',
+			`--name=${ slug }`,
+			'--field=ID',
+		] )
+	) {
+		wp( [
+			'post',
+			'create',
+			'--post_type=page',
+			'--post_status=publish',
+			`--post_title=${ title }`,
+			`--post_name=${ slug }`,
+			`--post_content=${ content }`,
+		] );
 	}
 }
 
@@ -66,25 +92,18 @@ module.exports = async () => {
 			'--user=admin',
 		] );
 	}
-	if (
-		! wp( [
-			'post',
-			'list',
-			'--post_type=page',
-			'--name=classic-checkout',
-			'--field=ID',
-		] )
-	) {
-		wp( [
-			'post',
-			'create',
-			'--post_type=page',
-			'--post_status=publish',
-			'--post_title=Classic checkout',
-			'--post_name=classic-checkout',
-			'--post_content=<!-- wp:shortcode -->[woocommerce_checkout]<!-- /wp:shortcode -->',
-		] );
-	}
+
+	// Both checkouts on every WooCommerce version (8.2 makes its own checkout page the classic one).
+	page(
+		'block-checkout',
+		'Block checkout',
+		'<!-- wp:woocommerce/checkout --><div class="wp-block-woocommerce-checkout alignwide wc-block-checkout is-loading"></div><!-- /wp:woocommerce/checkout -->'
+	);
+	page(
+		'classic-checkout',
+		'Classic checkout',
+		'<!-- wp:shortcode -->[woocommerce_checkout]<!-- /wp:shortcode -->'
+	);
 
 	// The editor opens on an empty page: no welcome guide, no starter patterns.
 	wp( [
@@ -99,13 +118,13 @@ module.exports = async () => {
 
 	fs.mkdirSync( path.join( __dirname, '.auth' ), { recursive: true } );
 	const browser = await chromium.launch();
-	const page = await browser.newPage();
-	await page.goto( 'http://localhost:8888/wp-login.php' );
-	await page.fill( '#user_login', 'admin' );
-	await page.fill( '#user_pass', 'password' );
-	await page.click( '#wp-submit' );
-	await page.waitForURL( /wp-admin/ );
-	await page
+	const login = await browser.newPage();
+	await login.goto( base + '/wp-login.php' );
+	await login.fill( '#user_login', 'admin' );
+	await login.fill( '#user_pass', 'password' );
+	await login.click( '#wp-submit' );
+	await login.waitForURL( /wp-admin/ );
+	await login
 		.context()
 		.storageState( { path: path.join( __dirname, '.auth/admin.json' ) } );
 	await browser.close();

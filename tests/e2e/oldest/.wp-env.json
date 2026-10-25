@@ -1,0 +1,22 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/wp-env.json",
+	"core": "https://wordpress.org/wordpress-6.4.13.zip",
+	"phpVersion": "7.4",
+	"port": 8890,
+	"testsEnvironment": false,
+	"plugins": [
+		"../../../dist/automatenexus-crm",
+		"https://downloads.wordpress.org/plugin/woocommerce.8.2.5.zip",
+		"https://downloads.wordpress.org/plugin/plugin-check.2.1.0.zip"
+	],
+	"mappings": {
+		"wp-content/mu-plugins/ancrm-e2e.php": "../mu-plugin.php"
+	},
+	"config": {
+		"ANCRM_APP_URL": "http://localhost:9123",
+		"ANCRM_API_URL": "http://host.docker.internal:9123/functions/v1",
+		"WP_DEBUG": true,
+		"WP_DEBUG_LOG": true,
+		"WP_DEBUG_DISPLAY": false
+	}
+}

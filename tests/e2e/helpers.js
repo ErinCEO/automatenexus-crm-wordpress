@@ -5,6 +5,7 @@
 const { expect } = require( '@playwright/test' );
 
 const CRM = 'http://localhost:9123';
+const SITE = process.env.WP_BASE_URL || 'http://localhost:8888';
 
 async function reset( request ) {
 	await request.post( '/wp-json/ancrm-e2e/v1/reset' );
@@ -38,4 +39,4 @@ async function events( request, type ) {
 	return state.events.filter( ( event ) => ! type || event.type === type );
 }
 
-module.exports = { CRM, reset, connect, send, crmState, events };
+module.exports = { CRM, SITE, reset, connect, send, crmState, events };
