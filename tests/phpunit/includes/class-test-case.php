@@ -54,6 +54,9 @@ abstract class Test_Case extends \WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		global $wpdb;
+		// Changes noted by an earlier test (its orders are gone with its transaction).
+		\AutomateNexus\CRM\Woo\Orders::flush();
+		\AutomateNexus\CRM\Woo\Customers::flush();
 		Stub_CRM::reset();
 		Stub_CRM::install();
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery

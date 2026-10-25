@@ -88,8 +88,9 @@ final class Sender {
 
 		$events = array();
 		foreach ( $rows as $row ) {
-			$event = json_decode( (string) $row->payload, true );
-			if ( ! is_array( $event ) ) {
+			// Decoded as objects, so an empty object ({}) goes back to the CRM as one, not as [].
+			$event = json_decode( (string) $row->payload );
+			if ( ! is_object( $event ) || ! isset( $event->id ) ) {
 				Queue::finish( $row, 'refused', __( 'This change could not be read back to be sent.', 'automatenexus-crm' ) );
 				continue;
 			}
@@ -175,7 +176,7 @@ final class Sender {
 		}
 		foreach ( $events as $i => $item ) {
 			$row    = $item['row'];
-			$id     = (string) $item['event']['id'];
+			$id     = (string) $item['event']->id;
 			$result = isset( $by_id[ $id ] ) ? $by_id[ $id ] : ( isset( $results[ $i ] ) && is_array( $results[ $i ] ) ? $results[ $i ] : null );
 			$status = is_array( $result ) && isset( $result['status'] ) ? $result['status'] : '';
 			if ( ! in_array( $status, array( 'done', 'skipped', 'refused' ), true ) ) {

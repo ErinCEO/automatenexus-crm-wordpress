@@ -1,0 +1,294 @@
+<?php
+/**
+ * Abandoned carts: followed once an email is typed, left after the store's
+ * minutes, recovered when that shopper pays, never sent while open, and put
+ * back by their link.
+ *
+ * @package AutomateNexus\CRM\Tests
+ */
+
+namespace AutomateNexus\CRM\Tests;
+
+use AutomateNexus\CRM\Installer;
+use AutomateNexus\CRM\Queue;
+use AutomateNexus\CRM\Sender;
+use AutomateNexus\CRM\Settings;
+use AutomateNexus\CRM\Woo\Carts;
+use AutomateNexus\CRM\Woo\Orders;
+
+/**
+ * Carts.
+ */
+final class CartsTest extends Test_Case {
+
+	/**
+	 * A product.
+	 *
+	 * @var \WC_Product_Simple
+	 */
+	private $product;
+
+	public function set_up() {
+		parent::set_up();
+		$this->connect();
+		update_option( 'woocommerce_currency', 'USD' );
+		$this->product = new \WC_Product_Simple();
+		$this->product->set_name( 'Tulip bunch' );
+		$this->product->set_regular_price( '25.00' );
+		$this->product->save();
+		wc_load_cart();
+		WC()->session->set( Carts::SESSION_KEY, '' );
+		WC()->session->set( Carts::SESSION_CONTACT, null );
+		WC()->cart->empty_cart();
+		WC()->cart->add_to_cart( $this->product->get_id(), 2 );
+		WC()->cart->calculate_totals();
+	}
+
+	public function tear_down() {
+		if ( WC()->cart ) {
+			WC()->cart->empty_cart();
+		}
+		$_GET = array();
+		parent::tear_down();
+	}
+
+	/**
+	 * The cart's row.
+	 *
+	 * @param int $id The row.
+	 * @return object
+	 */
+	private function cart( $id ) {
+		return Carts::find( $id );
+	}
+
+	/**
+	 * Moves a cart's last activity back.
+	 *
+	 * @param int $id      The row.
+	 * @param int $minutes How long ago.
+	 * @return void
+	 */
+	private function idle( $id, $minutes ) {
+		global $wpdb;
+		$wpdb->update( Installer::carts_table(), array( 'updated_at' => gmdate( 'Y-m-d H:i:s', time() - $minutes * MINUTE_IN_SECONDS ) ), array( 'id' => $id ) );
+	}
+
+	public function test_a_cart_is_followed_only_once_an_email_is_typed() {
+		Carts::flush();
+		$this->assertSame( array(), $this->carts_rows() );
+		$id = Carts::capture( 'Jo.R@Example.com', 'Jo', 'Rivera', '+1 555 0111' );
+		$this->assertGreaterThan( 0, $id );
+		$row = $this->cart( $id );
+		$this->assertSame( 'open', $row->status );
+		$this->assertSame( 'jo.r@example.com', $row->email );
+		$this->assertSame( '50.00', $row->total );
+		$next = as_next_scheduled_action( 'ancrm_cart_check', array( $id ), 'automatenexus-crm' );
+		$this->assertEqualsWithDelta( time() + 60 * MINUTE_IN_SECONDS, $next, 5 );
+	}
+
+	public function test_an_open_cart_is_never_sent() {
+		$id = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		Carts::check( $id );
+		$this->idle( $id, 59 );
+		Carts::check( $id );
+		$this->assertSame( 'open', $this->cart( $id )->status );
+		$this->assertSame( array(), $this->queue_rows() );
+		$next = as_next_scheduled_action( 'ancrm_cart_check', array( $id ), 'automatenexus-crm' );
+		$this->assertEqualsWithDelta( time() + MINUTE_IN_SECONDS, $next, 5, 'Looked at again when it is due.' );
+	}
+
+	public function test_left_after_the_minutes_it_goes_as_abandoned_with_a_link_back() {
+		$id = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '+1 555 0111' );
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+		$row = $this->cart( $id );
+		$this->assertSame( 'abandoned', $row->status );
+		Sender::run();
+
+		$events = $this->sent_events( 'cart' );
+		$this->assertCount( 1, $events );
+		$this->assertSame( 'cart:' . $row->cart_key . ':abandoned:' . gmdate( 'Y-m-d\TH:i:s\Z', strtotime( $row->abandoned_at . ' UTC' ) ), $events[0]['id'] );
+		$data = $events[0]['data'];
+		$this->assertSame( array( 'key', 'status', 'email', 'first_name', 'last_name', 'phone', 'currency', 'total', 'items', 'recovery_url', 'updated_at', 'order_id', 'visit' ), array_keys( $data ) );
+		$this->assertSame( $row->cart_key, $data['key'] );
+		$this->assertSame( 'abandoned', $data['status'] );
+		$this->assertSame( 'jo@example.com', $data['email'] );
+		$this->assertSame( 'Jo', $data['first_name'] );
+		$this->assertSame( 'Rivera', $data['last_name'] );
+		$this->assertSame( '+1 555 0111', $data['phone'] );
+		$this->assertSame( 'USD', $data['currency'] );
+		$this->assertSame( '50.00', $data['total'] );
+		$this->assertSame(
+			array(
+				array(
+					'product_id'   => $this->product->get_id(),
+					'variation_id' => 0,
+					'name'         => 'Tulip bunch',
+					'quantity'     => 2,
+					'total'        => '50.00',
+				),
+			),
+			$data['items']
+		);
+		$this->assertSame( home_url( '/?ancrm_cart=' . $row->cart_key ), $data['recovery_url'] );
+		$this->assertNull( $data['order_id'] );
+		$this->assertSame( array( 'landing_page', 'referrer', 'first_seen_at', 'utm', 'click_ids' ), array_keys( $data['visit'] ) );
+		$this->assertSame( 'cart_left', $this->queue_rows()[0]->label );
+	}
+
+	public function test_the_stores_minutes_decide_when_a_cart_is_left() {
+		$store                 = Settings::store();
+		$store['cart_minutes'] = 15;
+		Settings::save_store( $store );
+		$id = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		$this->idle( $id, 14 );
+		Carts::check( $id );
+		$this->assertSame( 'open', $this->cart( $id )->status );
+		$this->idle( $id, 16 );
+		Carts::check( $id );
+		$this->assertSame( 'abandoned', $this->cart( $id )->status );
+	}
+
+	public function test_a_left_cart_paid_for_later_goes_as_recovered() {
+		$id = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '' );
+		$this->idle( $id, 90 );
+		Carts::check( $id );
+		Sender::run();
+		Stub_CRM::reset();
+
+		$order = $this->order_for( 'jo@example.com' );
+		$order->payment_complete();
+		Orders::flush();
+		Sender::run();
+
+		$row = $this->cart( $id );
+		$this->assertSame( 'recovered', $row->status );
+		$this->assertSame( (string) $order->get_id(), $row->order_id );
+		$carts = $this->sent_events( 'cart' );
+		$this->assertCount( 1, $carts );
+		$this->assertSame( 'cart:' . $row->cart_key . ':recovered:' . $order->get_id(), $carts[0]['id'] );
+		$this->assertSame( 'recovered', $carts[0]['data']['status'] );
+		$this->assertSame( $order->get_id(), $carts[0]['data']['order_id'] );
+		$this->assertCount( 1, $this->sent_events( 'order' ) );
+	}
+
+	public function test_a_cart_bought_before_it_was_left_is_never_sent() {
+		$id    = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		$order = $this->order_for( 'jo@example.com' );
+		Carts::order_created( $order );
+		$order->payment_complete();
+		Orders::flush();
+		$this->idle( $id, 120 );
+		Carts::check( $id );
+		$this->assertSame( 'bought', $this->cart( $id )->status );
+		Sender::run();
+		$this->assertSame( array(), $this->sent_events( 'cart' ) );
+	}
+
+	public function test_an_order_left_unpaid_counts_as_a_left_cart() {
+		$id    = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		$order = $this->order_for( 'jo@example.com' );
+		Carts::order_created( $order );
+		$this->assertSame( 'ordered', $this->cart( $id )->status );
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+		$row = $this->cart( $id );
+		$this->assertSame( 'abandoned', $row->status );
+		$this->assertSame( (string) $order->get_id(), $row->order_id );
+	}
+
+	public function test_an_order_on_hold_is_not_a_left_cart() {
+		$id    = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		$order = $this->order_for( 'jo@example.com' );
+		Carts::order_created( $order );
+		$order->update_status( 'on-hold' );
+		Orders::flush();
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+		$this->assertSame( 'ordered', $this->cart( $id )->status );
+		$this->assertSame( array(), $this->sent_events( 'cart' ) );
+	}
+
+	public function test_an_emptied_cart_is_no_longer_followed() {
+		$id = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		WC()->cart->empty_cart();
+		$this->assertSame( 'empty', $this->cart( $id )->status );
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+		$this->assertSame( array(), $this->queue_rows() );
+	}
+
+	public function test_carts_are_not_followed_when_that_is_off() {
+		$store                  = Settings::store();
+		$store['sync']['carts'] = false;
+		Settings::save_store( $store );
+		$this->assertSame( 0, Carts::capture( 'jo@example.com', 'Jo', '', '' ) );
+	}
+
+	public function test_the_block_checkout_hands_the_email_over() {
+		$customer = new \WC_Customer();
+		$customer->set_billing_email( 'sam@example.com' );
+		$customer->set_billing_first_name( 'Sam' );
+		Carts::store_api_contact( $customer );
+		$rows = $this->carts_rows();
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'sam@example.com', $rows[0]->email );
+		$this->assertSame( 'Sam', $rows[0]->first_name );
+	}
+
+	public function test_the_link_puts_the_cart_back_and_goes_to_checkout() {
+		$id  = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '' );
+		$key = $this->cart( $id )->cart_key;
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+		WC()->cart->empty_cart();
+		WC()->session->set( Carts::SESSION_KEY, '' );
+
+		$_GET     = array(
+			'ancrm_cart'   => $key,
+			'utm_source'   => 'crm',
+			'utm_campaign' => 'left-cart',
+		);
+		$location = $this->redirect_of( array( Carts::class, 'maybe_restore' ) );
+
+		$this->assertStringStartsWith( wc_get_checkout_url(), $location );
+		$this->assertStringContainsString( 'utm_campaign=left-cart', $location );
+		$this->assertStringNotContainsString( 'ancrm_cart', $location );
+		$lines = array_values( WC()->cart->get_cart() );
+		$this->assertCount( 1, $lines );
+		$this->assertSame( $this->product->get_id(), $lines[0]['product_id'] );
+		$this->assertSame( 2, $lines[0]['quantity'] );
+		$this->assertSame( $key, Carts::session_cart_key() );
+		$this->assertSame( 'jo@example.com', WC()->customer->get_billing_email() );
+		$this->assertSame( 'open', $this->cart( $id )->status );
+		$this->assertNotNull( $this->cart( $id )->abandoned_at, 'Bought now, it is recovered.' );
+	}
+
+	/**
+	 * An order of this cart's product.
+	 *
+	 * @param string $email The buyer.
+	 * @return \WC_Order
+	 */
+	private function order_for( $email ) {
+		$order = wc_create_order();
+		$order->add_product( $this->product, 2 );
+		$order->set_billing_email( $email );
+		$order->set_currency( 'USD' );
+		$order->calculate_totals();
+		$order->save();
+		return $order;
+	}
+
+	/**
+	 * Every cart's row.
+	 *
+	 * @return object[]
+	 */
+	private function carts_rows() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		return $wpdb->get_results( 'SELECT * FROM ' . Installer::carts_table() . ' ORDER BY id ASC' );
+	}
+}

@@ -151,7 +151,7 @@ final class Order_Payload {
 	 */
 	private static function refunds( \WC_Order $order ) {
 		$refunds = array();
-		foreach ( array_reverse( $order->get_refunds() ) as $refund ) {
+		foreach ( self::refunds_oldest_first( $order ) as $refund ) {
 			$lines = array();
 			foreach ( $refund->get_items( 'line_item' ) as $refund_item ) {
 				$original = (int) $refund_item->get_meta( '_refunded_item_id' );
@@ -171,6 +171,23 @@ final class Order_Payload {
 				'items'      => $lines,
 			);
 		}
+		return $refunds;
+	}
+
+	/**
+	 * The order's refunds, oldest first (by id: refunds made in the same second share their time).
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return \WC_Order_Refund[]
+	 */
+	public static function refunds_oldest_first( \WC_Order $order ) {
+		$refunds = $order->get_refunds();
+		usort(
+			$refunds,
+			static function ( $a, $b ) {
+				return $a->get_id() - $b->get_id();
+			}
+		);
 		return $refunds;
 	}
 }

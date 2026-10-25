@@ -206,8 +206,8 @@ final class Orders {
 			'occurred_at' => $modified,
 			'data'        => $data,
 		);
-		$refunds  = $order->get_refunds();
-		$latest   = $refunds ? reset( $refunds ) : null;
+		$refunds  = Order_Payload::refunds_oldest_first( $order );
+		$latest   = $refunds ? end( $refunds ) : null;
 		$summary  = array(
 			'number'   => $data['number'],
 			'name'     => trim( $order->get_billing_first_name() . ' ' . $order->get_billing_last_name() ),
