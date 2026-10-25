@@ -32,6 +32,8 @@ defined( 'ABSPATH' ) || exit;
 final class Carts {
 
 	const SESSION_KEY     = 'ancrm_cart_key';
+	const SESSION_ROUND   = 'ancrm_cart_round';
+	const SESSION_LAST    = 'ancrm_cart_last';
 	const SESSION_CONTACT = 'ancrm_contact';
 	const QUERY_ARG       = 'ancrm_cart';
 	const KEY_PATTERN     = '/^[a-f0-9]{32}$/';
@@ -234,14 +236,18 @@ final class Carts {
 		$key = self::session_cart_key();
 		$row = self::find_by_key( $key );
 		if ( $row && in_array( $row->status, array( 'recovered', 'bought', 'ordered' ), true ) ) {
-			$row = null;
-			$key = '';
+			self::next_cart();
+			$key = self::session_cart_key();
+			$row = self::find_by_key( $key );
 		}
 		if ( '' === $key ) {
-			$key = bin2hex( random_bytes( 16 ) );
-			WC()->session->set( self::SESSION_KEY, $key );
+			return 0;
 		}
 		$contents = self::contents();
+		if ( ! $row && self::just_ordered( $contents['items'] ) ) {
+			// A last update of the checkout that just became an order: not a new cart.
+			return 0;
+		}
 		$visit    = Settings::tool( 'capture' ) ? Visit::to_kept( Visit::current() ) : array();
 		$data     = array(
 			'session_key' => (string) WC()->session->get_customer_id(),
@@ -261,26 +267,73 @@ final class Carts {
 			'status'      => 'open',
 			'updated_at'  => Queue::now(),
 		);
-		if ( $row ) {
-			if ( ! empty( $row->visit ) && ( ! $visit || Visit::is_empty( Visit::from_kept( $visit ) ) ) ) {
-				unset( $data['visit'] );
-			} else {
-				$data['visit'] = wp_json_encode( $visit );
+		$has_visit = $visit && ! Visit::is_empty( Visit::from_kept( $visit ) );
+
+		if ( ! $row ) {
+			// The key is the session's, so two requests of one shopper at the same moment make one row.
+			$row_data = array_merge(
+				$data,
+				array(
+					'cart_key'   => $key,
+					'created_at' => Queue::now(),
+					'visit'      => wp_json_encode( $visit ),
+				)
+			);
+			$columns  = array_keys( $row_data );
+			$marks    = implode( ', ', array_fill( 0, count( $columns ), '%s' ) );
+			$names    = implode( ', ', array_fill( 0, count( $columns ), '%i' ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the plugin's own table; $names and $marks are lists of %i and %s placeholders.
+			$wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO %i ($names) VALUES ($marks)", array_merge( array( Installer::carts_table() ), $columns, array_map( 'strval', array_values( $row_data ) ) ) ) );
+			$row = self::find_by_key( $key );
+			if ( ! $row ) {
+				return 0;
 			}
-			self::update( (int) $row->id, $data );
-			$id = (int) $row->id;
-		} else {
-			$data['cart_key']   = $key;
-			$data['created_at'] = Queue::now();
-			$data['visit']      = wp_json_encode( $visit );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- the plugin's own table.
-			$wpdb->insert( Installer::carts_table(), $data );
-			$id = (int) $wpdb->insert_id;
+			$has_visit = false;
 		}
-		if ( $id ) {
-			Scheduler::single_at( Scheduler::CART_CHECK, time() + self::minutes() * MINUTE_IN_SECONDS, array( $id ) );
+
+		if ( $has_visit || empty( $row->visit ) ) {
+			$data['visit'] = wp_json_encode( $visit );
 		}
+		// A name or phone already known is not blanked by an update that came without it.
+		foreach ( array( 'first_name', 'last_name', 'phone' ) as $field ) {
+			if ( '' === $data[ $field ] && '' !== (string) $row->$field ) {
+				unset( $data[ $field ] );
+			}
+		}
+		self::update( (int) $row->id, $data );
+		$id = (int) $row->id;
+		Scheduler::single_at( Scheduler::CART_CHECK, time() + self::minutes() * MINUTE_IN_SECONDS, array( $id ) );
 		return $id;
+	}
+
+	/**
+	 * Whether this session's previous cart, with the same lines, became an order a moment ago.
+	 *
+	 * @param array $items The cart's lines now.
+	 * @return bool
+	 */
+	private static function just_ordered( array $items ) {
+		$previous = self::find_by_key( (string) WC()->session->get( self::SESSION_LAST, '' ) );
+		if ( ! $previous || ! in_array( $previous->status, array( 'ordered', 'bought', 'recovered' ), true ) ) {
+			return false;
+		}
+		$kept = json_decode( (string) $previous->contents, true );
+		$was  = isset( $kept['items'] ) && is_array( $kept['items'] ) ? $kept['items'] : array();
+		return wp_json_encode( $was ) === wp_json_encode( $items ) && strtotime( $previous->updated_at . ' UTC' ) > time() - 2 * HOUR_IN_SECONDS;
+	}
+
+	/**
+	 * The shopper's next cart gets a key of its own (the last one became an order).
+	 *
+	 * @return void
+	 */
+	private static function next_cart() {
+		if ( ! function_exists( 'WC' ) || ! WC()->session ) {
+			return;
+		}
+		WC()->session->set( self::SESSION_LAST, self::session_cart_key() );
+		WC()->session->set( self::SESSION_KEY, '' );
+		WC()->session->set( self::SESSION_ROUND, (int) WC()->session->get( self::SESSION_ROUND, 0 ) + 1 );
 	}
 
 	/**
@@ -349,9 +402,7 @@ final class Carts {
 			$order->update_meta_data( Orders::META_CART_KEY, $row->cart_key );
 			$order->save_meta_data();
 		}
-		if ( function_exists( 'WC' ) && WC()->session ) {
-			WC()->session->set( self::SESSION_KEY, '' );
-		}
+		self::next_cart();
 		Scheduler::single_at( Scheduler::CART_CHECK, time() + self::minutes() * MINUTE_IN_SECONDS, array( (int) $row->id ) );
 	}
 
@@ -655,8 +706,17 @@ final class Carts {
 		if ( ! function_exists( 'WC' ) || ! WC()->session ) {
 			return '';
 		}
+		// A cart put back by its link keeps its own key.
 		$key = (string) WC()->session->get( self::SESSION_KEY, '' );
-		return preg_match( self::KEY_PATTERN, $key ) ? $key : '';
+		if ( preg_match( self::KEY_PATTERN, $key ) ) {
+			return $key;
+		}
+		$customer = (string) WC()->session->get_customer_id();
+		if ( '' === $customer ) {
+			return '';
+		}
+		$round = (int) WC()->session->get( self::SESSION_ROUND, 0 );
+		return substr( hash_hmac( 'sha256', $customer . '|' . $round, wp_salt( 'auth' ) ), 0, 32 );
 	}
 
 	/**

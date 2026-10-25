@@ -51,7 +51,7 @@ if ( '' === $ancrm_messenger['key'] ) {
 } elseif ( ! $ancrm_tools['chat'] ) {
 	$ancrm_chat = array( 'off', __( 'Off', 'automatenexus-crm' ), __( 'Replies arrive in the CRM.', 'automatenexus-crm' ) );
 } elseif ( 'pages' === $ancrm_tools['chat_where'] ) {
-	$ancrm_n    = count( $ancrm_tools['chat_pages'] );
+	$ancrm_n = count( $ancrm_tools['chat_pages'] );
 	/* translators: %s: a number of pages. */
 	$ancrm_chat = array( 'on', sprintf( _n( 'On, %s page', 'On, %s pages', $ancrm_n, 'automatenexus-crm' ), number_format_i18n( $ancrm_n ) ), __( 'Replies arrive in the CRM.', 'automatenexus-crm' ) );
 } else {

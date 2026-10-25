@@ -133,7 +133,7 @@ final class Connect {
 		if ( $kept ) {
 			delete_transient( 'ancrm_connect_' . $state );
 		}
-		if ( ! is_array( $kept ) || (int) $kept['user_id'] !== get_current_user_id() ) {
+		if ( ! is_array( $kept ) || get_current_user_id() !== (int) $kept['user_id'] ) {
 			Admin::flash( 'error', __( 'This connection was started somewhere else or more than ten minutes ago, so it was not used. Connect again.', 'automatenexus-crm' ) );
 			self::back();
 		}
@@ -196,6 +196,7 @@ final class Connect {
 	 */
 	public static function paste_key() {
 		Admin::check( 'ancrm_paste_key' );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in Admin::check() above.
 		$key = isset( $_POST['ancrm_key'] ) ? strtolower( trim( sanitize_text_field( wp_unslash( $_POST['ancrm_key'] ) ) ) ) : '';
 		if ( ! preg_match( Connection::KEY_PATTERN, $key ) ) {
 			Admin::flash( 'error', __( 'That is not a connection key. A key starts with ans_ and is followed by 48 letters and numbers; copy it again from the CRM.', 'automatenexus-crm' ) );

@@ -41,7 +41,7 @@ final class Contact_Form_7 {
 	 */
 	public static function forms() {
 		$forms = array();
-		foreach ( \WPCF7_ContactForm::find( array( 'posts_per_page' => 200 ) ) as $form ) {
+		foreach ( \WPCF7_ContactForm::find( array( 'posts_per_page' => 100 ) ) as $form ) {
 			$forms[] = array(
 				'id'   => (string) $form->id(),
 				'name' => (string) $form->title(),

@@ -280,8 +280,8 @@ final class Admin {
 		$range                   = isset( $_POST['history_range'] ) ? sanitize_key( wp_unslash( $_POST['history_range'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
-		$minutes_given = $store['cart_minutes'];
-		$refs          = Tags::resolve( array_merge( Settings::clean_tag_refs( $buyer ), Settings::clean_tag_refs( $cart ) ) );
+		$minutes_given       = $store['cart_minutes'];
+		$refs                = Tags::resolve( array_merge( Settings::clean_tag_refs( $buyer ), Settings::clean_tag_refs( $cart ) ) );
 		$store['buyer_tags'] = Tags::map_refs( Settings::clean_tag_refs( $buyer ), $refs );
 		$store['cart_tags']  = Tags::map_refs( Settings::clean_tag_refs( $cart ), $refs );
 
@@ -336,6 +336,7 @@ final class Admin {
 		$tools['forms_off'] = array_values( $off );
 
 		Settings::save_tools( $tools );
+
 		if ( 'pages' === $tools['chat_where'] && $tools['chat'] && ! Settings::tool( 'chat_pages' ) ) {
 			self::flash( 'warning', __( 'Saved. Choose at least one page for the chat, or show it on every page.', 'automatenexus-crm' ) );
 		} else {

@@ -9,3 +9,4 @@
 .DS_Store
 *.log
 .phpunit.result.cache
+/tests/e2e/.screens/

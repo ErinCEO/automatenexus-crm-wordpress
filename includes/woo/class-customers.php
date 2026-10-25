@@ -105,11 +105,11 @@ final class Customers {
 		if ( ! self::is_customer( $user ) ) {
 			return 0;
 		}
-		$data = self::build( new \WC_Customer( $user_id ) );
+		$customer = new \WC_Customer( $user_id );
+		$data     = self::build( $customer );
 		if ( '' === $data['email'] ) {
 			return 0;
 		}
-		$customer = new \WC_Customer( $user_id );
 		$modified = Store::iso( $customer->get_date_modified() ? $customer->get_date_modified() : $customer->get_date_created() );
 		$modified = $modified ? $modified : gmdate( 'Y-m-d\TH:i:s\Z' );
 		return Queue::add(

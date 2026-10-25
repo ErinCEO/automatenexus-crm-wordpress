@@ -150,7 +150,15 @@ $ancrm_chips = static function ( $name, array $refs, array $picker, $label ) {
 	<?php if ( ! $ancrm_rows ) : ?>
 		<p class="ancrm-muted"><?php esc_html_e( 'Nothing yet. Orders, carts and customers show here as they go to the CRM.', 'automatenexus-crm' ); ?></p>
 	<?php else : ?>
-		<?php Admin::view( 'activity-table', array( 'rows' => $ancrm_rows, 'back' => 'store' ) ); ?>
+		<?php
+		Admin::view(
+			'activity-table',
+			array(
+				'rows' => $ancrm_rows,
+				'back' => 'store',
+			)
+		);
+		?>
 		<?php if ( $ancrm_paged > 1 || $ancrm_more ) : ?>
 			<p class="ancrm-pager">
 				<?php if ( $ancrm_paged > 1 ) : ?>

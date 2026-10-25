@@ -115,7 +115,7 @@ final class Counts {
 		$sent  = '' !== $email ? wc_get_orders(
 			array(
 				'billing_email' => $email,
-				'meta_key'      => Orders::META_SYNCED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_query_meta_key -- one order is asked for, by email.
+				'meta_key'      => Orders::META_SYNCED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one order is asked for, by email.
 				'limit'         => 1,
 				'return'        => 'ids',
 			)
@@ -142,15 +142,16 @@ final class Counts {
 		if ( $user && get_user_meta( $user->ID, self::USER_SYNCED, true ) ) {
 			return false;
 		}
-		$others = wc_get_orders(
+		// This order is among them already: the CRM had another when there are two.
+		$sent = wc_get_orders(
 			array(
 				'billing_email' => $email,
-				'meta_key'      => Orders::META_SYNCED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_query_meta_key -- a few orders are asked for, by email.
-				'exclude'       => array( $order_id ),
-				'limit'         => 1,
+				'meta_key'      => Orders::META_SYNCED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- two orders at most, by email.
+				'limit'         => 2,
 				'return'        => 'ids',
 			)
 		);
+		$others = array_diff( array_map( 'intval', (array) $sent ), array( (int) $order_id ) );
 		return ! $others;
 	}
 }

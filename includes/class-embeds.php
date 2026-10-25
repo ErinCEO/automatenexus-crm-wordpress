@@ -154,6 +154,7 @@ final class Embeds {
 	 */
 	private static function block_atts( $attributes ) {
 		return array(
+			'class'   => isset( $attributes['className'] ) ? (string) $attributes['className'] : '',
 			'display' => isset( $attributes['display'] ) ? (string) $attributes['display'] : 'inline',
 			'text'    => isset( $attributes['buttonText'] ) ? (string) $attributes['buttonText'] : '',
 			'width'   => isset( $attributes['width'] ) ? (string) $attributes['width'] : 'full',
@@ -166,13 +167,13 @@ final class Embeds {
 	 *
 	 * @param string $kind form or booking.
 	 * @param string $ref  The form's id or the booking page's address name.
-	 * @param array  $atts display, text, width, corners.
+	 * @param array  $atts display, text, width, corners, and class (a block's extra class names).
 	 * @return string Markup.
 	 */
 	public static function render( $kind, $ref, array $atts ) {
 		$ref = trim( $ref );
 		if ( ! Connection::is_connected() ) {
-			return self::editor_hint( __( 'This CRM form shows once the site is connected to AutomateNexus CRM.', 'automatenexus-crm' ) );
+			return self::editor_hint( __( 'This shows once the site is connected to AutomateNexus CRM.', 'automatenexus-crm' ) );
 		}
 		if ( 'form' === $kind && ! preg_match( self::FORM_ID, $ref ) ) {
 			return self::editor_hint( __( 'Choose which CRM form to show.', 'automatenexus-crm' ) );
@@ -204,6 +205,9 @@ final class Embeds {
 			(int) $height
 		);
 		$class = sprintf( 'ancrm-embed ancrm-embed--%s ancrm-embed--%s is-width-%s is-corners-%s', $kind, $display, $width, $corners );
+		if ( ! empty( $atts['class'] ) ) {
+			$class .= ' ' . implode( ' ', array_map( 'sanitize_html_class', preg_split( '/\s+/', trim( (string) $atts['class'] ) ) ) );
+		}
 
 		if ( 'inline' === $display ) {
 			return '<div class="' . esc_attr( $class ) . '">' . $frame . '</div>';

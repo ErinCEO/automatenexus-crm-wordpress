@@ -18,7 +18,7 @@ if ( ! $ancrm['connected'] ) {
 	$ancrm_dot   = 'is-off';
 	$ancrm_where = __( 'Not connected', 'automatenexus-crm' );
 } elseif ( 'paused' === $ancrm_state ) {
-	$ancrm_dot   = 'is-wait';
+	$ancrm_dot = 'is-wait';
 	/* translators: %s: where the site is connected, such as "Bloom & Stem · Main workspace". */
 	$ancrm_where = sprintf( __( '%s · paused', 'automatenexus-crm' ), Connection::label() );
 } else {

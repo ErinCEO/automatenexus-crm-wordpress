@@ -25,10 +25,10 @@ final class Pixel {
 	/** Plugins that put Meta's pixel on a site, by their main file. */
 	const OTHER_PLUGINS = array(
 		'facebook-for-woocommerce/facebook-for-woocommerce.php' => 'Meta for WooCommerce',
-		'official-facebook-pixel/facebook-for-wordpress.php'    => 'Meta pixel for WordPress',
-		'pixelyoursite/facebook-pixel-master.php'               => 'PixelYourSite',
-		'pixelyoursite-pro/pixelyoursite-pro.php'               => 'PixelYourSite Pro',
-		'pixel-caffeine/pixel-caffeine.php'                     => 'Pixel Caffeine',
+		'official-facebook-pixel/facebook-for-wordpress.php' => 'Meta pixel for WordPress',
+		'pixelyoursite/facebook-pixel-master.php' => 'PixelYourSite',
+		'pixelyoursite-pro/pixelyoursite-pro.php' => 'PixelYourSite Pro',
+		'pixel-caffeine/pixel-caffeine.php'       => 'Pixel Caffeine',
 		'pixel-manager-for-woocommerce/pixel-manager-for-woocommerce.php' => 'Pixel Manager for WooCommerce',
 		'woocommerce-google-adwords-conversion-tracking-tag/wgact.php' => 'Pixel Manager for WooCommerce',
 	);

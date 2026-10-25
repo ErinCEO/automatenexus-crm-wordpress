@@ -17,15 +17,15 @@ final class Consent {
 
 	/** Cookie plugins that answer through the Consent API, by their main file. */
 	const KNOWN = array(
-		'complianz-gdpr/complianz-gpdr.php'                     => 'Complianz',
-		'complianz-gdpr-premium/complianz-gpdr-premium.php'     => 'Complianz',
-		'cookie-law-info/cookie-law-info.php'                   => 'CookieYes',
-		'cookiebot/cookiebot.php'                               => 'Cookiebot',
-		'gdpr-cookie-compliance/moove-gdpr.php'                 => 'GDPR Cookie Compliance',
-		'cookie-notice/cookie-notice.php'                       => 'Cookie Notice',
+		'complianz-gdpr/complianz-gpdr.php'     => 'Complianz',
+		'complianz-gdpr-premium/complianz-gpdr-premium.php' => 'Complianz',
+		'cookie-law-info/cookie-law-info.php'   => 'CookieYes',
+		'cookiebot/cookiebot.php'               => 'Cookiebot',
+		'gdpr-cookie-compliance/moove-gdpr.php' => 'GDPR Cookie Compliance',
+		'cookie-notice/cookie-notice.php'       => 'Cookie Notice',
 		'iubenda-cookie-law-solution/iubenda_cookie_solution.php' => 'iubenda',
-		'real-cookie-banner/index.php'                          => 'Real Cookie Banner',
-		'borlabs-cookie/borlabs-cookie.php'                     => 'Borlabs Cookie',
+		'real-cookie-banner/index.php'          => 'Real Cookie Banner',
+		'borlabs-cookie/borlabs-cookie.php'     => 'Borlabs Cookie',
 	);
 
 	/**
@@ -64,7 +64,7 @@ final class Consent {
 	/**
 	 * The visitor's answer for a category, as the CRM takes it.
 	 *
-	 * @param string $category marketing, statistics …
+	 * @param string $category A Consent API category, such as marketing.
 	 * @return string granted, denied or unknown (no cookie plugin asks).
 	 */
 	public static function state( $category = 'marketing' ) {

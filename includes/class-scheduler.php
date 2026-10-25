@@ -136,7 +136,7 @@ final class Scheduler {
 		if ( ! wp_next_scheduled( self::DAILY ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', self::DAILY );
 		}
-		if ( ! wp_next_scheduled( self::CART_SWEEP ) ) {
+		if ( class_exists( 'WooCommerce' ) && ! wp_next_scheduled( self::CART_SWEEP ) ) {
 			wp_schedule_event( time() + 15 * MINUTE_IN_SECONDS, 'hourly', self::CART_SWEEP );
 		}
 	}

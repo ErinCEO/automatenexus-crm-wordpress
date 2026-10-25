@@ -87,6 +87,37 @@ final class CartsTest extends Test_Case {
 		$this->assertEqualsWithDelta( time() + 60 * MINUTE_IN_SECONDS, $next, 5 );
 	}
 
+	public function test_a_shopper_has_one_cart_and_a_later_update_without_their_name_keeps_it() {
+		$first  = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '+1 555 0111' );
+		$second = Carts::capture( 'jo@example.com', '', '', '' );
+		$this->assertSame( $first, $second );
+		$this->assertCount( 1, $this->carts_rows() );
+		$row = $this->cart( $first );
+		$this->assertSame( 'Jo', $row->first_name );
+		$this->assertSame( 'Rivera', $row->last_name );
+		$this->assertSame( '+1 555 0111', $row->phone );
+	}
+
+	public function test_a_checkout_update_after_the_order_is_not_a_new_cart() {
+		$id    = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		$order = $this->order_for( 'jo@example.com' );
+		Carts::order_created( $order );
+		$this->assertSame( 0, Carts::capture( 'jo@example.com', 'Jo', '', '' ) );
+		$this->assertCount( 1, $this->carts_rows() );
+		$this->assertSame( 'ordered', $this->cart( $id )->status );
+
+		// Something else in the cart afterwards is a new cart.
+		$other = new \WC_Product_Simple();
+		$other->set_name( 'Vase' );
+		$other->set_regular_price( '30.00' );
+		$other->save();
+		WC()->cart->add_to_cart( $other->get_id(), 1 );
+		WC()->cart->calculate_totals();
+		$next = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		$this->assertGreaterThan( $id, $next );
+		$this->assertNotSame( $this->cart( $id )->cart_key, $this->cart( $next )->cart_key );
+	}
+
 	public function test_an_open_cart_is_never_sent() {
 		$id = Carts::capture( 'jo@example.com', 'Jo', '', '' );
 		Carts::check( $id );

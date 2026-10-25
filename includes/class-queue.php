@@ -150,7 +150,7 @@ final class Queue {
 			return;
 		}
 		$in = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the plugin's own table; $in is a list of %d placeholders.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the plugin's own table; $in is a list of %d placeholders.
 		$wpdb->query( $wpdb->prepare( "UPDATE %i SET status = 'sending', updated_at = %s WHERE status = 'queued' AND id IN ($in)", array_merge( array( Installer::events_table(), self::now() ), $ids ) ) );
 	}
 
@@ -352,7 +352,7 @@ final class Queue {
 		$types = array_filter( array_map( 'trim', explode( ',', $types ) ) );
 		if ( $types ) {
 			$in = implode( ',', array_fill( 0, count( $types ), '%s' ) );
-			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the plugin's own table; $in is a list of %s placeholders.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- the plugin's own table; $in is a list of %s placeholders.
 			return (array) $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE (imported = 0 OR status IN ('refused', 'failed')) AND type IN ($in) ORDER BY id DESC LIMIT %d OFFSET %d", array_merge( array( Installer::events_table() ), $types, array( (int) $limit, (int) $offset ) ) ) );
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own table.
@@ -428,13 +428,13 @@ final class Queue {
 	/**
 	 * Of two labels of the same order, the one that says more.
 	 *
-	 * @param string $old The waiting change's label.
-	 * @param string $new The newer change's label.
+	 * @param string $waiting The waiting change's label.
+	 * @param string $newer   The newer change's label.
 	 * @return string
 	 */
-	private static function stronger_label( $old, $new ) {
-		$w_old = isset( self::LABEL_WEIGHT[ $old ] ) ? self::LABEL_WEIGHT[ $old ] : 0;
-		$w_new = isset( self::LABEL_WEIGHT[ $new ] ) ? self::LABEL_WEIGHT[ $new ] : 0;
-		return $w_old > $w_new ? $old : $new;
+	private static function stronger_label( $waiting, $newer ) {
+		$w_waiting = isset( self::LABEL_WEIGHT[ $waiting ] ) ? self::LABEL_WEIGHT[ $waiting ] : 0;
+		$w_newer   = isset( self::LABEL_WEIGHT[ $newer ] ) ? self::LABEL_WEIGHT[ $newer ] : 0;
+		return $w_waiting > $w_newer ? $waiting : $newer;
 	}
 }

@@ -237,8 +237,8 @@ final class Settings {
 		$defaults = self::store_defaults();
 		$raw      = is_array( $raw ) ? $raw : array();
 		$sync     = isset( $raw['sync'] ) && is_array( $raw['sync'] ) ? $raw['sync'] : array();
-		$flag     = static function ( $value, $default ) {
-			return is_bool( $value ) ? $value : ( null === $value ? $default : (bool) $value );
+		$flag     = static function ( $value, $fallback ) {
+			return is_bool( $value ) ? $value : ( null === $value ? $fallback : (bool) $value );
 		};
 		$minutes  = isset( $raw['cart_minutes'] ) && is_numeric( $raw['cart_minutes'] ) ? (int) round( (float) $raw['cart_minutes'] ) : 60;
 

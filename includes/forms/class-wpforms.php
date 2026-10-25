@@ -45,7 +45,7 @@ final class WPForms {
 			array(
 				'post_type'      => 'wpforms',
 				'post_status'    => 'publish',
-				'posts_per_page' => 200,
+				'posts_per_page' => 100,
 				'orderby'        => 'title',
 				'order'          => 'ASC',
 			)

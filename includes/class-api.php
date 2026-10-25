@@ -39,8 +39,8 @@ final class Api {
 		}
 
 		$headers = array(
-			'Content-Type'  => 'application/json',
-			'Accept'        => 'application/json',
+			'Content-Type'   => 'application/json',
+			'Accept'         => 'application/json',
 			'X-ANCRM-Plugin' => ANCRM_VERSION,
 		);
 		if ( '' !== $key ) {

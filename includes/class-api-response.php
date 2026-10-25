@@ -88,10 +88,10 @@ final class Api_Response {
 	 * A value of the answer.
 	 *
 	 * @param string $name    The key.
-	 * @param mixed  $default What to return when it is missing.
+	 * @param mixed  $fallback What to return when it is missing.
 	 * @return mixed
 	 */
-	public function get( $name, $default = null ) {
-		return array_key_exists( $name, $this->data ) ? $this->data[ $name ] : $default;
+	public function get( $name, $fallback = null ) {
+		return array_key_exists( $name, $this->data ) ? $this->data[ $name ] : $fallback;
 	}
 }

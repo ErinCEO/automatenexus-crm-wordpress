@@ -42,7 +42,7 @@ $ancrm_pages     = get_pages(
  * @param bool   $on      Whether it is on.
  * @param string $label   Its words.
  * @param bool   $enabled Whether it can be changed.
- * @param string $after   Markup after the words (static, escaped by the caller).
+ * @param string $after   A select after the words.
  * @return void
  */
 $ancrm_switch = static function ( $name, $on, $label, $enabled = true, $after = '' ) {
@@ -55,7 +55,23 @@ $ancrm_switch = static function ( $name, $on, $label, $enabled = true, $after = 
 		</label>
 		<?php
 		if ( '' !== $after ) {
-			echo $after; // phpcs:ignore WordPress.Security.EscapingOutput.OutputNotEscaped -- built from escaped parts by the caller.
+			echo wp_kses(
+				$after,
+				array(
+					'select' => array(
+						'name'                 => true,
+						'class'                => true,
+						'aria-label'           => true,
+						'data-ancrm-show-when' => true,
+						'data-ancrm-target'    => true,
+						'disabled'             => true,
+					),
+					'option' => array(
+						'value'    => true,
+						'selected' => true,
+					),
+				)
+			);
 		}
 		?>
 	</div>

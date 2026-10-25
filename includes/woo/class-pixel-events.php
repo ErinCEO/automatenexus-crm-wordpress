@@ -137,7 +137,7 @@ final class Pixel_Events {
 		global $wp;
 		$order_id = isset( $wp->query_vars['order-received'] ) ? absint( $wp->query_vars['order-received'] ) : 0;
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- WooCommerce's own order key on its thank-you page, compared with the order's.
-		$key   = isset( $_GET['key'] ) ? wc_clean( wp_unslash( $_GET['key'] ) ) : '';
+		$key   = isset( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '';
 		$order = $order_id ? wc_get_order( $order_id ) : false;
 		if ( ! $order instanceof \WC_Order || ! hash_equals( (string) $order->get_order_key(), (string) $key ) ) {
 			return null;

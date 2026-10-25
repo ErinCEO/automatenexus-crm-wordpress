@@ -1,0 +1,22 @@
+# What the release zip leaves out (bin/build-zip.sh).
+/.git
+/.github
+/.gitignore
+/.distignore
+/.wp-env.json
+/.wp-env.override.json
+/bin
+/dist
+/docs
+/node_modules
+/tests
+/vendor
+/composer.json
+/composer.lock
+/package-lock.json
+/phpcs.xml.dist
+/phpunit.xml.dist
+/.phpunit.result.cache
+/playwright-report
+/test-results
+.DS_Store

@@ -133,7 +133,7 @@ final class Order_Payload {
 				'variation_id' => (int) $item->get_variation_id(),
 				'name'         => (string) $item->get_name(),
 				'sku'          => $product ? (string) $product->get_sku() : '',
-				'quantity'     => (float) $quantity === (float) (int) $quantity ? (int) $quantity : (float) $quantity,
+				'quantity'     => fmod( (float) $quantity, 1.0 ) ? (float) $quantity : (int) $quantity,
 				'subtotal'     => Store::money( $item->get_subtotal() ),
 				'total'        => Store::money( $item->get_total() ),
 				'tax'          => Store::money( $item->get_total_tax() ),

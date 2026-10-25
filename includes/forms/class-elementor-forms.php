@@ -46,7 +46,7 @@ final class Elementor_Forms {
 			return $kept;
 		}
 		global $wpdb;
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Elementor keeps its widgets in post meta; found once, kept ten minutes.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Elementor keeps its widgets in post meta; found once, kept ten minutes.
 		$rows  = $wpdb->get_results(
 			$wpdb->prepare(
 				"SELECT p.ID, p.post_title, m.meta_value FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID WHERE m.meta_key = %s AND m.meta_value LIKE %s AND p.post_status = 'publish' AND p.post_type NOT IN ('revision', 'nav_menu_item') LIMIT 200",
