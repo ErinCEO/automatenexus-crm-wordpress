@@ -1,0 +1,20 @@
+{
+	"name": "automatenexus-crm-wordpress",
+	"version": "1.0.0",
+	"private": true,
+	"description": "The AutomateNexus CRM plugin for WordPress and WooCommerce.",
+	"license": "GPL-2.0-or-later",
+	"scripts": {
+		"build": "wp-scripts build",
+		"start": "wp-scripts start",
+		"lint:js": "wp-scripts lint-js src assets/js",
+		"lint:css": "wp-scripts lint-style \"assets/css/*.css\" \"src/**/*.scss\"",
+		"test:e2e": "playwright test -c tests/e2e/playwright.config.js",
+		"zip": "bash bin/build-zip.sh"
+	},
+	"devDependencies": {
+		"@playwright/test": "1.64.1",
+		"@wordpress/env": "11.17.0",
+		"@wordpress/scripts": "36.1.0"
+	}
+}

@@ -1,0 +1,11 @@
+/node_modules/
+/vendor/
+/dist/
+/tests/.cache/
+/tests/e2e/.results/
+/tests/e2e/.auth/
+/test-results/
+/playwright-report/
+.DS_Store
+*.log
+.phpunit.result.cache

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "automatenexus-crm/booking",
+  "version": "1.0.0",
+  "title": "Booking page",
+  "category": "embed",
+  "description": "A booking page from AutomateNexus CRM, on the page or behind a button. Bookings go straight into the CRM.",
+  "keywords": [
+    "booking",
+    "appointment",
+    "calendar",
+    "schedule",
+    "crm"
+  ],
+  "textdomain": "automatenexus-crm",
+  "attributes": {
+    "slug": {
+      "type": "string",
+      "default": ""
+    },
+    "display": {
+      "type": "string",
+      "enum": [
+        "inline",
+        "button"
+      ],
+      "default": "inline"
+    },
+    "buttonText": {
+      "type": "string",
+      "default": ""
+    },
+    "width": {
+      "type": "string",
+      "enum": [
+        "full",
+        "wide",
+        "narrow"
+      ],
+      "default": "full"
+    },
+    "corners": {
+      "type": "string",
+      "enum": [
+        "rounded",
+        "square"
+      ],
+      "default": "rounded"
+    }
+  },
+  "supports": {
+    "html": false
+  },
+  "example": {},
+  "editorScript": "file:./index.js",
+  "editorStyle": "file:./index.css"
+}

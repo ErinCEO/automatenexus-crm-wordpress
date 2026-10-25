@@ -1,0 +1,42 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "automatenexus-crm/form",
+	"version": "1.0.0",
+	"title": "CRM form",
+	"category": "embed",
+	"description": "A published form from AutomateNexus CRM, on the page or behind a button. Entries go straight into the CRM.",
+	"keywords": [ "form", "lead", "contact", "crm", "automatenexus" ],
+	"textdomain": "automatenexus-crm",
+	"attributes": {
+		"formId": {
+			"type": "string",
+			"default": ""
+		},
+		"display": {
+			"type": "string",
+			"enum": [ "inline", "button" ],
+			"default": "inline"
+		},
+		"buttonText": {
+			"type": "string",
+			"default": ""
+		},
+		"width": {
+			"type": "string",
+			"enum": [ "full", "wide", "narrow" ],
+			"default": "full"
+		},
+		"corners": {
+			"type": "string",
+			"enum": [ "rounded", "square" ],
+			"default": "rounded"
+		}
+	},
+	"supports": {
+		"html": false
+	},
+	"example": {},
+	"editorScript": "file:./index.js",
+	"editorStyle": "file:./index.css"
+}

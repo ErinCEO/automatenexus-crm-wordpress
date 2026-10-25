@@ -1,0 +1,37 @@
+# The plugin's PHP tests: `bin/test-php.sh` (see tests/README.md).
+name: ancrm-tests
+services:
+  db:
+    image: public.ecr.aws/docker/library/mariadb:10.11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: wordpress_tests
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+  php74:
+    build:
+      context: .
+      args:
+        PHP: "7.4"
+    volumes:
+      - ../..:/plugin
+      - ../.cache:/cache
+    depends_on:
+      db:
+        condition: service_healthy
+  php83:
+    build:
+      context: .
+      args:
+        PHP: "8.3"
+    volumes:
+      - ../..:/plugin
+      - ../.cache:/cache
+    depends_on:
+      db:
+        condition: service_healthy

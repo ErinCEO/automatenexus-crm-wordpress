@@ -1,0 +1,63 @@
+/*
+ * The blocks in the editor.
+ */
+
+.ancrm-block__inline {
+	margin-right: auto;
+	margin-left: auto;
+
+	&.is-width-wide {
+		max-width: 720px;
+	}
+
+	&.is-width-narrow {
+		max-width: 480px;
+	}
+}
+
+.ancrm-block-frame {
+	position: relative;
+	overflow: hidden;
+	border-radius: 12px;
+
+	&.is-square {
+		border-radius: 0;
+	}
+
+	iframe {
+		display: block;
+		width: 100%;
+		border: 0;
+		background: transparent;
+	}
+}
+
+.ancrm-block-frame__cover {
+	position: absolute;
+	inset: 0;
+	cursor: default;
+}
+
+.ancrm-block-frame__loading {
+	position: absolute;
+	top: 16px;
+	left: 50%;
+	transform: translateX(-50%);
+}
+
+.ancrm-block__button {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.ancrm-block__hint {
+	margin: 8px 0 0;
+	color: #757575;
+	font-size: 12px;
+}
+
+.ancrm-block__refresh {
+	margin-top: 8px;
+}

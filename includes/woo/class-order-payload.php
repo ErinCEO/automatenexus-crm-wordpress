@@ -1,0 +1,176 @@
+<?php
+/**
+ * An order as the CRM takes it: the order's whole current state
+ * (docs/crm-contract.md, Events, `order`).
+ *
+ * @package AutomateNexus\CRM
+ */
+
+namespace AutomateNexus\CRM\Woo;
+
+use AutomateNexus\CRM\Visit;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * The order event's data.
+ */
+final class Order_Payload {
+
+	const META_EVENT_ID = '_ancrm_event_id';
+	const META_VISIT    = '_ancrm_visit';
+	const META_BROWSER  = '_ancrm_browser';
+
+	/**
+	 * The order's data.
+	 *
+	 * @param \WC_Order $order    The order.
+	 * @param bool      $imported Whether it is a past order brought in (written quietly by the CRM).
+	 * @return array
+	 */
+	public static function build( \WC_Order $order, $imported = false ) {
+		$browser = $order->get_meta( self::META_BROWSER );
+		$browser = is_array( $browser ) ? $browser : array();
+
+		return array(
+			'id'                   => (int) $order->get_id(),
+			'number'               => (string) $order->get_order_number(),
+			'status'               => (string) $order->get_status(),
+			'currency'             => (string) $order->get_currency(),
+			'created_at'           => Store::iso( $order->get_date_created() ),
+			'modified_at'          => Store::iso( $order->get_date_modified() ? $order->get_date_modified() : $order->get_date_created() ),
+			'paid_at'              => Store::iso( $order->get_date_paid() ),
+			'total'                => Store::money( $order->get_total() ),
+			'subtotal'             => Store::money( $order->get_subtotal() ),
+			'tax_total'            => Store::money( $order->get_total_tax() ),
+			'shipping_total'       => Store::money( $order->get_shipping_total() ),
+			'discount_total'       => Store::money( $order->get_discount_total() ),
+			'payment_method_title' => (string) $order->get_payment_method_title(),
+			'edit_url'             => (string) $order->get_edit_order_url(),
+			'customer'             => self::customer( $order ),
+			'shipping'             => self::shipping( $order ),
+			'items'                => self::items( $order ),
+			'refunds'              => self::refunds( $order ),
+			'visit'                => Visit::from_kept( $order->get_meta( self::META_VISIT ) ),
+			'meta'                 => array(
+				'event_id'   => (string) $order->get_meta( self::META_EVENT_ID ),
+				'fbp'        => isset( $browser['fbp'] ) ? (string) $browser['fbp'] : '',
+				'fbc'        => isset( $browser['fbc'] ) ? (string) $browser['fbc'] : '',
+				'consent'    => isset( $browser['consent'] ) && in_array( $browser['consent'], array( 'granted', 'denied' ), true ) ? $browser['consent'] : 'unknown',
+				'ip'         => (string) $order->get_customer_ip_address(),
+				'user_agent' => (string) $order->get_customer_user_agent(),
+				'page_url'   => (string) $order->get_checkout_order_received_url(),
+			),
+			'imported'             => (bool) $imported,
+		);
+	}
+
+	/**
+	 * The buyer.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array
+	 */
+	private static function customer( \WC_Order $order ) {
+		return array(
+			'id'         => (int) $order->get_customer_id(),
+			'email'      => (string) $order->get_billing_email(),
+			'first_name' => (string) $order->get_billing_first_name(),
+			'last_name'  => (string) $order->get_billing_last_name(),
+			'phone'      => (string) $order->get_billing_phone(),
+			'company'    => (string) $order->get_billing_company(),
+			'billing'    => array(
+				'address_1' => (string) $order->get_billing_address_1(),
+				'address_2' => (string) $order->get_billing_address_2(),
+				'city'      => (string) $order->get_billing_city(),
+				'state'     => (string) $order->get_billing_state(),
+				'postcode'  => (string) $order->get_billing_postcode(),
+				'country'   => (string) $order->get_billing_country(),
+			),
+		);
+	}
+
+	/**
+	 * Where it ships (the CRM keeps it as the order's shipping address; the billing address when it ships nowhere).
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array|null
+	 */
+	private static function shipping( \WC_Order $order ) {
+		if ( ! $order->has_shipping_address() ) {
+			return null;
+		}
+		return array(
+			'first_name' => (string) $order->get_shipping_first_name(),
+			'last_name'  => (string) $order->get_shipping_last_name(),
+			'company'    => (string) $order->get_shipping_company(),
+			'address_1'  => (string) $order->get_shipping_address_1(),
+			'address_2'  => (string) $order->get_shipping_address_2(),
+			'city'       => (string) $order->get_shipping_city(),
+			'state'      => (string) $order->get_shipping_state(),
+			'postcode'   => (string) $order->get_shipping_postcode(),
+			'country'    => (string) $order->get_shipping_country(),
+		);
+	}
+
+	/**
+	 * The order's product lines, each with its product's "Buyers of this product also get" tags.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array
+	 */
+	private static function items( \WC_Order $order ) {
+		$items = array();
+		foreach ( $order->get_items( 'line_item' ) as $item_id => $item ) {
+			if ( ! $item instanceof \WC_Order_Item_Product ) {
+				continue;
+			}
+			$product  = $item->get_product();
+			$quantity = $item->get_quantity();
+			$items[]  = array(
+				'id'           => (int) $item_id,
+				'product_id'   => (int) $item->get_product_id(),
+				'variation_id' => (int) $item->get_variation_id(),
+				'name'         => (string) $item->get_name(),
+				'sku'          => $product ? (string) $product->get_sku() : '',
+				'quantity'     => (float) $quantity === (float) (int) $quantity ? (int) $quantity : (float) $quantity,
+				'subtotal'     => Store::money( $item->get_subtotal() ),
+				'total'        => Store::money( $item->get_total() ),
+				'tax'          => Store::money( $item->get_total_tax() ),
+				'tag_ids'      => Product_Box::tags_for( (int) $item->get_product_id() ),
+			);
+		}
+		return $items;
+	}
+
+	/**
+	 * The order's refunds, each with the lines it gave money back on (none for an amount-only refund).
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return array
+	 */
+	private static function refunds( \WC_Order $order ) {
+		$refunds = array();
+		foreach ( array_reverse( $order->get_refunds() ) as $refund ) {
+			$lines = array();
+			foreach ( $refund->get_items( 'line_item' ) as $refund_item ) {
+				$original = (int) $refund_item->get_meta( '_refunded_item_id' );
+				$amount   = abs( (float) $refund_item->get_total() ) + abs( (float) $refund_item->get_total_tax() );
+				if ( $original && $amount > 0 ) {
+					$lines[] = array(
+						'item_id' => $original,
+						'amount'  => Store::money( $amount ),
+					);
+				}
+			}
+			$refunds[] = array(
+				'id'         => (int) $refund->get_id(),
+				'amount'     => Store::money( $refund->get_amount() ),
+				'reason'     => (string) $refund->get_reason(),
+				'created_at' => Store::iso( $refund->get_date_created() ),
+				'items'      => $lines,
+			);
+		}
+		return $refunds;
+	}
+}

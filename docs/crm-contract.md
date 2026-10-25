@@ -1,0 +1,99 @@
+# The plugin and the CRM: the contract (v1)
+
+What this plugin and AutomateNexus CRM agree on. The CRM's `wordpress-site` function is built to the same
+document; a change is made on both sides together.
+
+## Addresses
+
+- App: `https://app.automatenexuscrm.com` (constant `ANCRM_APP_URL`, which wp-config.php may define for a local copy
+  of the CRM; `ANCRM_API_URL` when its functions are served elsewhere). Functions: `{APP}/functions/v1/`.
+- Public pages: `{APP}/form/<id>`, `{APP}/book/<slug>?embed=true`, `{APP}/messenger.js`.
+
+## Connecting (sign-in hand-off with PKCE)
+
+1. The plugin makes `state` (32 random hex, kept in a transient for 10 minutes with the WordPress user's id) and
+   `verifier` (64 characters of `[A-Za-z0-9-._~]`); `challenge` = base64url(sha256(verifier)) without padding.
+2. The browser goes to
+   `{APP}/connect/wordpress?site=<home_url()>&name=<blog name>&return=<admin_url('admin.php?page=automatenexus-crm')>&state=<state>&challenge=<challenge>&woo=<1|0>&v=<plugin version>`.
+3. There the person signs in, chooses the account (their own, or a client account they manage) and workspace, and
+   approves. The CRM makes a one-time code (5 minutes, single use) bound to the account, workspace, site host and
+   challenge, and sends the browser to `<return>&ancrm_code=<code>&state=<state>`. Cancel sends it to
+   `<return>&ancrm_error=declined&state=<state>` ("Nothing was connected."). The CRM refuses a `return` that is not on
+   the `site`'s host or not in `/wp-admin/`.
+4. The plugin checks `state` against its transient for the current user, then (no Authorization header)
+   `POST {APP}/functions/v1/wordpress-site` `{"action":"exchange","code":"…","verifier":"…","site_url":"<home_url()>"}`
+   → `{"ok":true,"key":"ans_…","connection":Connection}`. The key is kept in the option `ancrm_key` (not autoloaded).
+
+Fallback: the CRM's Settings → Integrations → WordPress → "Connect with a key" makes a key; "Paste a connection key
+instead" keeps it and calls `hello`.
+
+## Calling the CRM
+
+`POST {APP}/functions/v1/wordpress-site`, JSON `{"action": "<name>", …}`, headers `Authorization: Bearer ans_…`,
+`Content-Type: application/json`, `X-ANCRM-Plugin: <plugin version>`. Key: `ans_` + 48 lowercase hex. Timeout 15 s.
+At most 120 calls a minute per key.
+
+Answers: `{"ok":true, …}` or `{"ok":false,"error":{"code":"…","message":"<a sentence a person can read>"}}`.
+
+| HTTP | code | the plugin |
+|---|---|---|
+| 400 | `bad_request` | a batch of changes is sent again one at a time; a single change is logged as not sent and not retried |
+| 401 | `key_invalid` | stops everything; shows "This site was disconnected in the CRM. Connect again." (waiting changes are kept for a new connection to the same account) |
+| 402 | `plan_inactive` | pauses the sync (the queue is kept), shows the CRM's message, tries hourly |
+| 409 | `code_used` / `code_expired` / `challenge_mismatch` | (exchange) shows the message and offers Connect again |
+| 429 | `rate_limited` | waits `Retry-After` seconds |
+| 5xx, or no answer | — | each change is tried again after 1 min, 5 min, 30 min, 2 h, 12 h, for a day |
+
+Connection = `{"id","organization_id","organization_name","workspace_id","workspace_name","site_url","connected_by_name","connected_at"}`
+
+## Actions
+
+- `exchange` (above).
+- `hello` `{"site":{"url","name","wp_version","php_version","plugin_version","woo_version"|null}}` →
+  `{"ok":true,"connection":Connection,"messenger":{"key","enabled"},"pixel":{"pixel_id","ask_in_europe"},"settings":Settings}`.
+  Called on connect, when a screen of the plugin loads (at most every 10 minutes) and daily.
+- `settings` `{"settings":Settings}` → `{"ok":true,"settings":Settings}`. The plugin is where they are changed.
+  Settings = `{"sync":{"customers","orders","carts"},"cart_minutes":15..1440,"buyer_tags":[TagRef],"cart_tags":[TagRef],"meta_purchases":"crm"|"other","form_plugins":bool}`;
+  TagRef = a tag's id (uuid) or a new tag's name.
+- `forms` → `{"ok":true,"forms":[{"id","name","url","updated_at"}]}`.
+- `booking_pages` → `{"ok":true,"pages":[{"id","slug","name","url"}]}`.
+- `tags` `{"create":["name",…]?}` → `{"ok":true,"tags":[{"id","name","color"}]}`.
+- `events` `{"events":[Event,…]}` (1–50) → `{"ok":true,"results":[{"id","status":"done"|"skipped"|"refused","message"?,"record"?}]}`.
+- `disconnect` → `{"ok":true}`.
+
+## Events
+
+Event = `{"id":"<idempotency key>","type":"…","occurred_at":"<ISO 8601>","data":{…}}`. The CRM keeps each id 30 days
+per connection; a resend answers the first result.
+
+The plugin's ids:
+
+| type | id |
+|---|---|
+| `order` | `order:<order id>:<modified time>:<first 8 hex of md5 of the data>` (two changes in one second are two changes; the same state sent twice is one) |
+| `customer` | `customer:<user id>:<modified time>:<8 hex>` |
+| `cart` | `cart:<cart key>:abandoned:<when it was left>` and `cart:<cart key>:recovered:<order id>` |
+| `form_entry` | `form_entry:<plugin>:<form id>:<entry id, or a uuid when the plugin keeps none>` |
+
+- `order`: the order's whole current state, on every change (placed, paid, a new status, refunded, edited) and for
+  past orders brought in (`"imported": true`):
+  `{"id","number","status","currency","created_at","modified_at","paid_at"|null,"total","subtotal","tax_total","shipping_total","discount_total","payment_method_title","edit_url","customer":{"id","email","first_name","last_name","phone","company","billing":{"address_1","address_2","city","state","postcode","country"}},"shipping":{…}|null,"items":[{"id","product_id","variation_id","name","sku","quantity","subtotal","total","tax","tag_ids"}],"refunds":[{"id","amount","reason","created_at","items":[{"item_id","amount"}]}],"visit":Visit,"meta":{"event_id","fbp","fbc","consent","ip","user_agent","page_url"},"imported"}`.
+  Money is a decimal string to the store's decimals. `shipping` is the shipping address (null when the order ships
+  nowhere; the CRM then keeps the billing address). A `checkout-draft` (or trashed) order is never sent.
+- `customer`: `{"id","email","first_name","last_name","phone","company","billing":{…},"created_at"}`, when a store
+  customer (not someone who runs the site) registers or saves their account.
+- `cart`: `{"key","status":"abandoned"|"recovered","email","first_name","last_name","phone","currency","total","items":[{"product_id","variation_id","name","quantity","total"}],"recovery_url","updated_at","order_id"|null,"visit":Visit}`.
+- `form_entry`: `{"plugin":"cf7"|"wpforms"|"gravityforms"|"elementor"|"fluentforms","form_id","form_name","entry_id","fields":{"email","first_name","last_name","name","phone","company","message"},"extra":{"<label>":"<value>"},"page_url","referrer","visit":Visit,"meta":{"fbp","fbc","consent","ip","user_agent","event_id"},"submitted_at"}`.
+
+Visit = `{"landing_page","referrer","first_seen_at"|null,"utm":{"source","medium","campaign","content","term"},"click_ids":{"fbclid","gclid",…}}`
+(empty objects when nothing was captured).
+
+## Rules the CRM relies on
+
+- The browser's Purchase is sent on the thank-you page, once per order:
+  `fbq('track','Purchase',{value,currency,…},{eventID: <the order's _ancrm_event_id>})`, only when this plugin loads
+  the pixel (a pixel id from `hello`, no other Meta pixel or plugin, consent) and "Purchases to Meta" is "crm".
+- `meta.event_id` is made at checkout and kept on the order as `_ancrm_event_id`.
+- An embedded page is a frame of `{APP}/form/<id>` or `{APP}/book/<slug>?embed=true` with the visit passed on (the
+  page's ad click ids, ad id and `utm_*`, `ax_page`, `ax_ref`), fitted to `{"type":"form:height","height":n}` and
+  `{"type":"booking:height","height":n}` posted from `{APP}`'s origin.
