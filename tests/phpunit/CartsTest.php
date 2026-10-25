@@ -204,6 +204,22 @@ final class CartsTest extends Test_Case {
 		$this->assertCount( 1, $this->sent_events( 'order' ) );
 	}
 
+	public function test_saving_an_older_order_of_the_same_shopper_does_not_close_their_new_cart() {
+		$older = $this->order_for( 'jo@example.com' );
+		$older->set_date_created( time() - DAY_IN_SECONDS );
+		$older->payment_complete();
+		Orders::flush();
+
+		$id = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		$older->update_status( 'completed' );
+		Orders::flush();
+		$this->assertSame( 'open', $this->cart( $id )->status );
+
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+		$this->assertSame( 'abandoned', $this->cart( $id )->status );
+	}
+
 	public function test_a_cart_bought_before_it_was_left_is_never_sent() {
 		$id    = Carts::capture( 'jo@example.com', 'Jo', '', '' );
 		$order = $this->order_for( 'jo@example.com' );

@@ -11,7 +11,9 @@ let asking = null;
 const listeners = new Set();
 
 function ask( refresh ) {
-	asking = apiFetch( { path: '/ancrm/v1/embeds' + ( refresh ? '?refresh=1' : '' ) } )
+	asking = apiFetch( {
+		path: '/ancrm/v1/embeds' + ( refresh ? '?refresh=1' : '' ),
+	} )
 		.then( ( data ) => {
 			kept = { loading: false, error: '', ...data };
 		} )
@@ -23,7 +25,10 @@ function ask( refresh ) {
 				pages: kept ? kept.pages : [],
 				error:
 					( error && error.message ) ||
-					__( 'The CRM\'s forms could not be loaded.', 'automatenexus-crm' ),
+					__(
+						"The CRM's forms could not be loaded.",
+						'automatenexus-crm'
+					),
 			};
 		} )
 		.finally( () => {
@@ -34,7 +39,9 @@ function ask( refresh ) {
 }
 
 export function useEmbeds() {
-	const [ state, setState ] = useState( kept || { loading: true, forms: [], pages: [] } );
+	const [ state, setState ] = useState(
+		kept || { loading: true, forms: [], pages: [] }
+	);
 
 	useEffect( () => {
 		listeners.add( setState );

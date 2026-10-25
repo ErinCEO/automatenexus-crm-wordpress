@@ -143,7 +143,7 @@ final class Counts {
 			return false;
 		}
 		// This order is among them already: the CRM had another when there are two.
-		$sent = wc_get_orders(
+		$sent   = wc_get_orders(
 			array(
 				'billing_email' => $email,
 				'meta_key'      => Orders::META_SYNCED, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- two orders at most, by email.

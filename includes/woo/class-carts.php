@@ -248,8 +248,8 @@ final class Carts {
 			// A last update of the checkout that just became an order: not a new cart.
 			return 0;
 		}
-		$visit    = Settings::tool( 'capture' ) ? Visit::to_kept( Visit::current() ) : array();
-		$data     = array(
+		$visit     = Settings::tool( 'capture' ) ? Visit::to_kept( Visit::current() ) : array();
+		$data      = array(
 			'session_key' => (string) WC()->session->get_customer_id(),
 			'user_id'     => get_current_user_id(),
 			'email'       => mb_substr( $contact['email'], 0, 254 ),
@@ -425,9 +425,11 @@ final class Carts {
 			}
 		}
 		$email = strtolower( (string) $order->get_billing_email() );
+		$made  = $order->get_date_created() ? $order->get_date_created()->getTimestamp() : time();
 		if ( '' !== $email ) {
+			// That shopper's carts started before this order was placed: a cart started later is another one.
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own table.
-			$same = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE email = %s AND status IN ('open', 'ordered', 'abandoned') AND created_at >= %s", $table, $email, Queue::now( -30 * DAY_IN_SECONDS ) ) );
+			$same = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i WHERE email = %s AND status IN ('open', 'ordered', 'abandoned') AND created_at >= %s AND created_at <= %s", $table, $email, gmdate( 'Y-m-d H:i:s', $made - 30 * DAY_IN_SECONDS ), gmdate( 'Y-m-d H:i:s', $made + MINUTE_IN_SECONDS ) ) );
 			foreach ( (array) $same as $row ) {
 				$rows[ (int) $row->id ] = $row;
 			}

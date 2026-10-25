@@ -15,66 +15,94 @@
 ( function () {
 	'use strict';
 
-	var config = window.ancrmEmbed || {};
-	var origin = config.origin || '';
-	var FORWARDED = /^(fbclid|gclid|gbraid|wbraid|ttclid|li_fat_id|msclkid|epik|ScCid|twclid|ad_id|hsa_ad|utm_[A-Za-z0-9_]{1,40})$/;
-	var MAX_URL = 2000;
+	const config = window.ancrmEmbed || {};
+	const origin = config.origin || '';
+	const FORWARDED =
+		/^(fbclid|gclid|gbraid|wbraid|ttclid|li_fat_id|msclkid|epik|ScCid|twclid|ad_id|hsa_ad|utm_[A-Za-z0-9_]{1,40})$/;
+	const MAX_URL = 2000;
 
 	/** The visit visit.js kept: {landing_page, referrer, utm, click_ids}, or null. */
 	function keptVisit() {
 		try {
-			var match = document.cookie.match( /(?:^|;\s*)ancrm_visit=([^;]*)/ );
-			return match ? JSON.parse( decodeURIComponent( match[ 1 ] ) ) : null;
-		} catch ( e ) {
+			const match = document.cookie.match(
+				/(?:^|;\s*)ancrm_visit=([^;]*)/
+			);
+			return match
+				? JSON.parse( decodeURIComponent( match[ 1 ] ) )
+				: null;
+		} catch {
 			return null;
 		}
 	}
 
 	function axVisit( src ) {
 		try {
-			var to = new URL( src, location.href );
-			if ( ! /^https?:$/.test( location.protocol ) || ! /^https?:$/.test( to.protocol ) ) {
+			const to = new URL( src, window.location.href );
+			if (
+				! /^https?:$/.test( window.location.protocol ) ||
+				! /^https?:$/.test( to.protocol )
+			) {
 				return src;
 			}
-			var tagged = false;
-			new URLSearchParams( location.search ).forEach( function ( value, key ) {
-				if ( value && FORWARDED.test( key ) ) {
-					to.searchParams.set( key, value.slice( 0, 500 ) );
-					tagged = true;
+			let tagged = false;
+			new URLSearchParams( window.location.search ).forEach(
+				function ( value, key ) {
+					if ( value && FORWARDED.test( key ) ) {
+						to.searchParams.set( key, value.slice( 0, 500 ) );
+						tagged = true;
+					}
 				}
-			} );
-			var kept = tagged ? null : keptVisit();
+			);
+			const kept = tagged ? null : keptVisit();
 			if ( kept ) {
-				var clicks = kept.click_ids || {};
+				const clicks = kept.click_ids || {};
 				Object.keys( clicks ).forEach( function ( key ) {
 					if ( FORWARDED.test( key ) && clicks[ key ] ) {
-						to.searchParams.set( key, String( clicks[ key ] ).slice( 0, 500 ) );
+						to.searchParams.set(
+							key,
+							String( clicks[ key ] ).slice( 0, 500 )
+						);
 					}
 				} );
-				var utm = kept.utm || {};
+				const utm = kept.utm || {};
 				Object.keys( utm ).forEach( function ( key ) {
 					if ( /^[a-z]{1,20}$/.test( key ) && utm[ key ] ) {
-						to.searchParams.set( 'utm_' + key, String( utm[ key ] ).slice( 0, 500 ) );
+						to.searchParams.set(
+							'utm_' + key,
+							String( utm[ key ] ).slice( 0, 500 )
+						);
 					}
 				} );
 			}
-			var page = location.origin + location.pathname + location.search;
-			to.searchParams.set( 'ax_page', page.length > MAX_URL ? location.origin + location.pathname : page );
-			var ref = document.referrer;
-			var fromHere = false;
+			const page =
+				window.location.origin +
+				window.location.pathname +
+				window.location.search;
+			to.searchParams.set(
+				'ax_page',
+				page.length > MAX_URL
+					? window.location.origin + window.location.pathname
+					: page
+			);
+			let ref = document.referrer;
+			let fromHere = false;
 			try {
-				fromHere = !! ref && new URL( ref ).origin === location.origin;
-			} catch ( e ) {
+				fromHere =
+					!! ref && new URL( ref ).origin === window.location.origin;
+			} catch {
 				fromHere = false;
 			}
 			if ( ( ! ref || fromHere ) && kept && kept.referrer ) {
 				ref = kept.referrer;
 			}
 			if ( ref ) {
-				to.searchParams.set( 'ax_ref', String( ref ).slice( 0, MAX_URL ) );
+				to.searchParams.set(
+					'ax_ref',
+					String( ref ).slice( 0, MAX_URL )
+				);
 			}
 			return to.toString();
-		} catch ( e ) {
+		} catch {
 			return src;
 		}
 	}
@@ -83,15 +111,17 @@
 		if ( ! frame || frame.getAttribute( 'src' ) ) {
 			return;
 		}
-		var src = frame.getAttribute( 'data-ancrm-src' );
+		const src = frame.getAttribute( 'data-ancrm-src' );
 		if ( src ) {
 			frame.setAttribute( 'src', axVisit( src ) );
 		}
 	}
 
 	function start() {
-		var frames = document.querySelectorAll( '.ancrm-embed--inline iframe[data-ancrm-src]' );
-		for ( var i = 0; i < frames.length; i++ ) {
+		const frames = document.querySelectorAll(
+			'.ancrm-embed--inline iframe[data-ancrm-src]'
+		);
+		for ( let i = 0; i < frames.length; i++ ) {
 			load( frames[ i ] );
 		}
 	}
@@ -100,14 +130,23 @@
 		if ( ! origin || event.origin !== origin ) {
 			return;
 		}
-		var data = event.data;
-		if ( ! data || ( data.type !== 'form:height' && data.type !== 'booking:height' ) || typeof data.height !== 'number' || ! isFinite( data.height ) ) {
+		const data = event.data;
+		if (
+			! data ||
+			( data.type !== 'form:height' && data.type !== 'booking:height' ) ||
+			typeof data.height !== 'number' ||
+			! isFinite( data.height )
+		) {
 			return;
 		}
-		var frames = document.querySelectorAll( 'iframe.ancrm-embed__frame' );
-		for ( var i = 0; i < frames.length; i++ ) {
+		const frames = document.querySelectorAll( 'iframe.ancrm-embed__frame' );
+		for ( let i = 0; i < frames.length; i++ ) {
 			if ( frames[ i ].contentWindow === event.source ) {
-				frames[ i ].style.height = Math.max( 80, Math.min( 20000, Math.ceil( data.height ) ) ) + 'px';
+				frames[ i ].style.height =
+					Math.max(
+						80,
+						Math.min( 20000, Math.ceil( data.height ) )
+					) + 'px';
 			}
 		}
 	} );
@@ -121,13 +160,15 @@
 	}
 
 	document.addEventListener( 'click', function ( event ) {
-		var target = event.target;
+		const target = event.target;
 		if ( ! target || ! target.closest ) {
 			return;
 		}
-		var opener = target.closest( '.ancrm-embed__open' );
+		const opener = target.closest( '.ancrm-embed__open' );
 		if ( opener ) {
-			var dialog = document.getElementById( opener.getAttribute( 'aria-controls' ) );
+			const dialog = document.getElementById(
+				opener.getAttribute( 'aria-controls' )
+			);
 			if ( dialog ) {
 				load( dialog.querySelector( 'iframe' ) );
 				if ( typeof dialog.showModal === 'function' ) {
@@ -138,14 +179,21 @@
 			}
 			return;
 		}
-		var closer = target.closest( '.ancrm-embed__close' );
+		const closer = target.closest( '.ancrm-embed__close' );
 		if ( closer ) {
 			closeDialog( closer.closest( 'dialog' ) );
 			return;
 		}
-		if ( target.classList && target.classList.contains( 'ancrm-embed__dialog' ) ) {
-			var box = target.getBoundingClientRect();
-			var outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+		if (
+			target.classList &&
+			target.classList.contains( 'ancrm-embed__dialog' )
+		) {
+			const box = target.getBoundingClientRect();
+			const outside =
+				event.clientX < box.left ||
+				event.clientX > box.right ||
+				event.clientY < box.top ||
+				event.clientY > box.bottom;
 			if ( outside ) {
 				closeDialog( target );
 			}
@@ -156,4 +204,4 @@
 	if ( document.readyState === 'loading' ) {
 		document.addEventListener( 'DOMContentLoaded', start );
 	}
-}() );
+} )();

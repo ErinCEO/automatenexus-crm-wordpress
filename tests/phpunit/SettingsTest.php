@@ -107,6 +107,20 @@ final class SettingsTest extends Test_Case {
 		$this->assertSame( 'crm', Settings::get( 'meta_purchases' ) );
 	}
 
+	public function test_screens_do_not_wait_for_an_unreachable_crm_twice_in_a_minute_but_the_sync_still_tries() {
+		$this->connect();
+		Stub_CRM::$down = true;
+		$this->assertSame( 0, Connection::refresh( true )->status );
+		$this->assertSame( 0, Connection::refresh( true )->status );
+		$this->assertCount( 1, Stub_CRM::calls( 'hello' ), 'The second screen load did not wait.' );
+		\AutomateNexus\CRM\Api::call( 'events', array( 'events' => array() ) );
+		$this->assertCount( 1, Stub_CRM::calls( 'events' ) );
+
+		Stub_CRM::$down = false;
+		delete_transient( \AutomateNexus\CRM\Api::UNREACHABLE );
+		$this->assertTrue( Connection::refresh( true )->ok() );
+	}
+
 	public function test_hello_from_a_settings_screen_is_kept_ten_minutes() {
 		$this->connect();
 		$this->assertNull( Connection::refresh() );

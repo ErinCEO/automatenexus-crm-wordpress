@@ -236,6 +236,7 @@
 }
 
 @media (max-width: 782px) {
+
 	.ancrm-feat {
 		grid-template-columns: 1fr;
 	}

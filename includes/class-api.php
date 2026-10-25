@@ -16,6 +16,11 @@ final class Api {
 
 	const TIMEOUT = 15;
 
+	/** What a screen reads (not the sync): after no answer, these wait a minute before asking again. */
+	const READS = array( 'hello', 'forms', 'booking_pages', 'tags' );
+
+	const UNREACHABLE = 'ancrm_crm_unreachable';
+
 	/**
 	 * Calls one action.
 	 *
@@ -35,6 +40,13 @@ final class Api {
 			$key = Connection::key();
 			if ( '' === $key ) {
 				return new Api_Response( 401, array(), 'key_invalid', __( 'This site is not connected to AutomateNexus CRM.', 'automatenexus-crm' ) );
+			}
+		}
+
+		if ( in_array( $action, self::READS, true ) && ! $own_key ) {
+			$unreachable = get_transient( self::UNREACHABLE );
+			if ( is_string( $unreachable ) && '' !== $unreachable ) {
+				return new Api_Response( 0, array(), 'network', $unreachable );
 			}
 		}
 
@@ -59,6 +71,12 @@ final class Api {
 		);
 
 		$response = self::read( $raw );
+		if ( 0 === $response->status ) {
+			// A screen that loads in the next minute does not wait for the CRM again.
+			set_transient( self::UNREACHABLE, $response->message, MINUTE_IN_SECONDS );
+		} elseif ( $response->status < 500 ) {
+			delete_transient( self::UNREACHABLE );
+		}
 
 		if ( 'exchange' !== $action && ! $own_key ) {
 			Connection::note_answer( $response );

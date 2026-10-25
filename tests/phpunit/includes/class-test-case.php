@@ -67,6 +67,7 @@ abstract class Test_Case extends \WP_UnitTestCase {
 			delete_option( $option );
 		}
 		\AutomateNexus\CRM\Cache::flush();
+		delete_transient( \AutomateNexus\CRM\Api::UNREACHABLE );
 		$this->admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $this->admin_id );
 		add_filter( 'wp_redirect', array( $this, 'catch_redirect' ), 9999 );

@@ -17,77 +17,154 @@ test.beforeEach( async ( { page, request } ) => {
 
 async function openEditor( page ) {
 	await page.goto( '/wp-admin/post-new.php?post_type=page' );
-	await page.waitForFunction( () => window.wp && window.wp.data && window.wp.data.select( 'core/editor' ) );
+	await page.waitForFunction(
+		() =>
+			window.wp &&
+			window.wp.data &&
+			window.wp.data.select( 'core/editor' )
+	);
 	// The starter patterns may still open while the editor loads: closed.
 	const patterns = page.getByRole( 'dialog', { name: /Choose a pattern/i } );
-	if ( await patterns.waitFor( { timeout: 3000 } ).then( () => true ).catch( () => false ) ) {
+	if (
+		await patterns
+			.waitFor( { timeout: 3000 } )
+			.then( () => true )
+			.catch( () => false )
+	) {
 		await patterns.getByRole( 'button', { name: 'Close' } ).first().click();
 	}
 	const canvas = page.frameLocator( 'iframe[name="editor-canvas"]' );
-	await canvas.locator( '.editor-post-title__input, h1[contenteditable]' ).first().fill( 'Wedding flowers' );
+	await canvas
+		.locator( '.editor-post-title__input, h1[contenteditable]' )
+		.first()
+		.fill( 'Wedding flowers' );
 	return canvas;
 }
 
 async function publish( page ) {
 	await page.getByRole( 'button', { name: 'Publish', exact: true } ).click();
-	await page.getByRole( 'region', { name: /Editor publish/i } ).getByRole( 'button', { name: 'Publish', exact: true } ).click();
+	await page
+		.getByRole( 'region', { name: /Editor publish/i } )
+		.getByRole( 'button', { name: 'Publish', exact: true } )
+		.click();
 	await expect( page.getByText( /is now live/ ).first() ).toBeVisible();
-	return page.evaluate( () => window.wp.data.select( 'core/editor' ).getPermalink() );
+	return page.evaluate( () =>
+		window.wp.data.select( 'core/editor' ).getPermalink()
+	);
 }
 
 async function insert( page, name ) {
 	const search = page.locator( '.block-editor-inserter__search input' );
 	if ( ! ( await search.isVisible().catch( () => false ) ) ) {
-		await page.getByRole( 'button', { name: /Block Inserter|Toggle block inserter/i } ).first().click();
+		await page
+			.getByRole( 'button', {
+				name: /Block Inserter|Toggle block inserter/i,
+			} )
+			.first()
+			.click();
 	}
 	await search.fill( name );
-	await page.locator( '.block-editor-block-types-list' ).getByRole( 'option', { name } ).first().click();
+	await page
+		.locator( '.block-editor-block-types-list' )
+		.getByRole( 'option', { name } )
+		.first()
+		.click();
 }
 
-test( 'the CRM form block shows the real form in the editor and on the page', async ( { page } ) => {
+test( 'the CRM form block shows the real form in the editor and on the page', async ( {
+	page,
+} ) => {
 	const canvas = await openEditor( page );
 	await insert( page, 'CRM form' );
 
 	const block = canvas.locator( '[data-type="automatenexus-crm/form"]' );
 	await expect( block.getByText( 'CRM form' ).first() ).toBeVisible();
-	await block.getByRole( 'combobox' ).selectOption( { label: 'Plan your wedding flowers' } );
+	await block
+		.getByRole( 'combobox' )
+		.selectOption( { label: 'Plan your wedding flowers' } );
 
 	const preview = block.locator( '.ancrm-block-frame iframe' );
-	await expect( preview ).toHaveAttribute( 'src', `http://localhost:9123/form/${ FORM_ID }` );
-	await expect( canvas.frameLocator( '.ancrm-block-frame iframe' ).getByRole( 'heading', { name: 'Plan your wedding flowers' } ) ).toBeVisible();
-	await expect.poll( async () => preview.evaluate( ( el ) => el.style.height ) ).not.toBe( '560px' );
+	await expect( preview ).toHaveAttribute(
+		'src',
+		`http://localhost:9123/form/${ FORM_ID }`
+	);
+	await expect(
+		canvas
+			.frameLocator( '.ancrm-block-frame iframe' )
+			.getByRole( 'heading', { name: 'Plan your wedding flowers' } )
+	).toBeVisible();
+	await expect
+		.poll( async () => preview.evaluate( ( el ) => el.style.height ) )
+		.not.toBe( '560px' );
 
 	// The sidebar: published forms of the workspace, show it, width and corners.
-	await expect( page.getByText( 'Published forms in Bloom & Stem · Main' ) ).toBeVisible();
-	await expect( page.getByRole( 'radio', { name: 'Behind a button' } ).or( page.getByRole( 'button', { name: 'Behind a button' } ) ).first() ).toBeVisible();
+	await expect(
+		page.getByText( 'Published forms in Bloom & Stem · Main' )
+	).toBeVisible();
+	await expect(
+		page
+			.getByRole( 'radio', { name: 'Behind a button' } )
+			.or( page.getByRole( 'button', { name: 'Behind a button' } ) )
+			.first()
+	).toBeVisible();
 
 	await insert( page, 'Booking page' );
 	const booking = canvas.locator( '[data-type="automatenexus-crm/booking"]' );
-	await booking.getByRole( 'combobox' ).selectOption( { label: 'Wedding consultation' } );
-	await expect( booking.locator( '.ancrm-block-frame iframe' ) ).toHaveAttribute( 'src', 'http://localhost:9123/book/consultation?embed=true' );
+	await booking
+		.getByRole( 'combobox' )
+		.selectOption( { label: 'Wedding consultation' } );
+	await expect(
+		booking.locator( '.ancrm-block-frame iframe' )
+	).toHaveAttribute(
+		'src',
+		'http://localhost:9123/book/consultation?embed=true'
+	);
 
 	const link = await publish( page );
 
 	// A visitor from an ad: the frame gets the ad click, the campaign tags, the page and where they came from.
-	await page.goto( link + ( link.includes( '?' ) ? '&' : '?' ) + 'utm_source=facebook&utm_campaign=spring&fbclid=IwAR_e2e' );
-	const frame = page.locator( '.ancrm-embed--form iframe.ancrm-embed__frame' ).first();
+	await page.goto(
+		link +
+			( link.includes( '?' ) ? '&' : '?' ) +
+			'utm_source=facebook&utm_campaign=spring&fbclid=IwAR_e2e'
+	);
+	const frame = page
+		.locator( '.ancrm-embed--form iframe.ancrm-embed__frame' )
+		.first();
 	await expect( frame ).toHaveAttribute( 'src', /\/form\/5b1d0f7e/ );
 	const src = new URL( await frame.getAttribute( 'src' ) );
 	expect( src.searchParams.get( 'fbclid' ) ).toBe( 'IwAR_e2e' );
 	expect( src.searchParams.get( 'utm_source' ) ).toBe( 'facebook' );
 	expect( src.searchParams.get( 'utm_campaign' ) ).toBe( 'spring' );
-	expect( src.searchParams.get( 'ax_page' ) ).toContain( 'utm_source=facebook' );
-	await expect.poll( async () => frame.evaluate( ( el ) => el.style.height ) ).not.toBe( '560px' );
-	await expect( page.locator( '.ancrm-embed--booking iframe.ancrm-embed__frame' ).first() ).toHaveAttribute( 'src', /\/book\/consultation\?embed=true&/ );
-	await page.screenshot( { path: shot( '6-page-with-form-and-booking' ), fullPage: true } );
+	expect( src.searchParams.get( 'ax_page' ) ).toContain(
+		'utm_source=facebook'
+	);
+	await expect
+		.poll( async () => frame.evaluate( ( el ) => el.style.height ) )
+		.not.toBe( '560px' );
+	await expect(
+		page
+			.locator( '.ancrm-embed--booking iframe.ancrm-embed__frame' )
+			.first()
+	).toHaveAttribute( 'src', /\/book\/consultation\?embed=true&/ );
+	await page.screenshot( {
+		path: shot( '6-page-with-form-and-booking' ),
+		fullPage: true,
+	} );
 } );
 
 test( 'a form behind a button opens in a dialog', async ( { page } ) => {
 	const canvas = await openEditor( page );
 	await insert( page, 'CRM form' );
 	const block = canvas.locator( '[data-type="automatenexus-crm/form"]' );
-	await block.getByRole( 'combobox' ).selectOption( { label: 'Plan your wedding flowers' } );
-	await page.getByRole( 'radio', { name: 'Behind a button' } ).or( page.getByRole( 'button', { name: 'Behind a button' } ) ).first().click();
+	await block
+		.getByRole( 'combobox' )
+		.selectOption( { label: 'Plan your wedding flowers' } );
+	await page
+		.getByRole( 'radio', { name: 'Behind a button' } )
+		.or( page.getByRole( 'button', { name: 'Behind a button' } ) )
+		.first()
+		.click();
 	await page.getByLabel( 'Button text' ).fill( 'Plan your flowers' );
 	await expect( block.getByText( 'Plan your flowers' ) ).toBeVisible();
 	await page.screenshot( { path: shot( '8-editor-button' ) } );
@@ -98,7 +175,10 @@ test( 'a form behind a button opens in a dialog', async ( { page } ) => {
 	await expect( dialog ).not.toBeVisible();
 	await page.getByRole( 'button', { name: 'Plan your flowers' } ).click();
 	await expect( dialog ).toBeVisible();
-	await expect( dialog.locator( 'iframe' ) ).toHaveAttribute( 'src', /\/form\/5b1d0f7e.*ax_page=/ );
+	await expect( dialog.locator( 'iframe' ) ).toHaveAttribute(
+		'src',
+		/\/form\/5b1d0f7e.*ax_page=/
+	);
 	await page.screenshot( { path: shot( '7-form-behind-a-button' ) } );
 	await dialog.getByRole( 'button', { name: 'Close' } ).click();
 	await expect( dialog ).not.toBeVisible();

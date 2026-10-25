@@ -28,7 +28,12 @@ test( 'every screen draws', async ( { page, request } ) => {
 	await page.screenshot( { path: shot( '4-site-tools' ), fullPage: true } );
 
 	await page.goto( '/wp-admin/edit.php?post_type=product' );
-	await page.getByRole( 'link', { name: 'Peony box', exact: true } ).first().click();
+	await page
+		.getByRole( 'link', { name: 'Peony box', exact: true } )
+		.first()
+		.click();
 	await expect( page.locator( '#ancrm-product-tags' ) ).toBeVisible();
-	await page.locator( '#ancrm-product-tags' ).screenshot( { path: shot( '5-product-box' ) } );
+	await page
+		.locator( '#ancrm-product-tags' )
+		.screenshot( { path: shot( '5-product-box' ) } );
 } );

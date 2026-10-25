@@ -20,7 +20,13 @@ const FORM_ID = '5b1d0f7e-3333-4f0a-8c2d-9e8f7a6b5c4d';
 
 let state;
 function reset() {
-	state = { codes: {}, calls: [], events: [], settings: null, disconnected: false };
+	state = {
+		codes: {},
+		calls: [],
+		events: [],
+		settings: null,
+		disconnected: false,
+	};
 }
 reset();
 
@@ -35,19 +41,28 @@ const connection = ( siteUrl ) => ( {
 	connected_at: new Date().toISOString(),
 } );
 
-const base64url = ( buffer ) => buffer.toString( 'base64' ).replace( /\+/g, '-' ).replace( /\//g, '_' ).replace( /=+$/, '' );
+const base64url = ( buffer ) =>
+	buffer
+		.toString( 'base64' )
+		.replace( /\+/g, '-' )
+		.replace( /\//g, '_' )
+		.replace( /=+$/, '' );
 
 function send( res, status, body, headers = {} ) {
 	const text = typeof body === 'string' ? body : JSON.stringify( body );
 	res.writeHead( status, {
-		'Content-Type': typeof body === 'string' ? 'text/html; charset=utf-8' : 'application/json',
+		'Content-Type':
+			typeof body === 'string'
+				? 'text/html; charset=utf-8'
+				: 'application/json',
 		'Access-Control-Allow-Origin': '*',
 		...headers,
 	} );
 	res.end( text );
 }
 
-const fail = ( res, status, code, message ) => send( res, status, { ok: false, error: { code, message } } );
+const fail = ( res, status, code, message ) =>
+	send( res, status, { ok: false, error: { code, message } } );
 
 function readBody( req ) {
 	return new Promise( ( resolve ) => {
@@ -57,7 +72,11 @@ function readBody( req ) {
 	} );
 }
 
-const framedPage = ( title, type, fields ) => `<!doctype html><html><head><meta charset="utf-8"><title>${ title }</title>
+const framedPage = (
+	title,
+	type,
+	fields
+) => `<!doctype html><html><head><meta charset="utf-8"><title>${ title }</title>
 <style>body{margin:0;font:16px system-ui;background:#fff}form{padding:24px;display:grid;gap:12px}label{display:grid;gap:4px}</style></head>
 <body><form><h2>${ title }</h2>${ fields }<button type="button">Send</button></form>
 <p id="visit"></p>
@@ -85,7 +104,10 @@ const server = http.createServer( async ( req, res ) => {
 		const p = url.searchParams;
 		const back = new URL( p.get( 'return' ) );
 		const code = crypto.randomBytes( 32 ).toString( 'hex' );
-		state.codes[ code ] = { challenge: p.get( 'challenge' ), site: p.get( 'site' ) };
+		state.codes[ code ] = {
+			challenge: p.get( 'challenge' ),
+			site: p.get( 'site' ),
+		};
 		const approve = new URL( back );
 		approve.searchParams.set( 'ancrm_code', code );
 		approve.searchParams.set( 'state', p.get( 'state' ) );
@@ -104,46 +126,99 @@ const server = http.createServer( async ( req, res ) => {
 	}
 
 	if ( url.pathname.startsWith( '/form/' ) ) {
-		return send( res, 200, framedPage( 'Plan your wedding flowers', 'form:height', '<label>Name<input name="name"></label><label>Email<input name="email"></label><label>Tell us about your day<textarea rows="6"></textarea></label>' ) );
+		return send(
+			res,
+			200,
+			framedPage(
+				'Plan your wedding flowers',
+				'form:height',
+				'<label>Name<input name="name"></label><label>Email<input name="email"></label><label>Tell us about your day<textarea rows="6"></textarea></label>'
+			)
+		);
 	}
 	if ( url.pathname.startsWith( '/book/' ) ) {
-		return send( res, 200, framedPage( 'Wedding consultation', 'booking:height', '<p>Choose a time</p><div style="height:420px;background:#f3f4f8"></div>' ) );
+		return send(
+			res,
+			200,
+			framedPage(
+				'Wedding consultation',
+				'booking:height',
+				'<p>Choose a time</p><div style="height:420px;background:#f3f4f8"></div>'
+			)
+		);
 	}
 	if ( url.pathname === '/messenger.js' ) {
 		res.writeHead( 200, { 'Content-Type': 'application/javascript' } );
-		return res.end( "window.__ancrmMessenger = (document.currentScript && document.currentScript.getAttribute('data-key')) || 'missing';" );
+		return res.end(
+			"window.__ancrmMessenger = (document.currentScript && document.currentScript.getAttribute('data-key')) || 'missing';"
+		);
 	}
-	if ( url.pathname.startsWith( '/content/forms/builder/' ) || url.pathname === '/comms/booking' ) {
-		return send( res, 200, '<!doctype html><title>Form builder</title><h1>Form builder</h1>' );
+	if (
+		url.pathname.startsWith( '/content/forms/builder/' ) ||
+		url.pathname === '/comms/booking'
+	) {
+		return send(
+			res,
+			200,
+			'<!doctype html><title>Form builder</title><h1>Form builder</h1>'
+		);
 	}
 
-	if ( url.pathname === '/functions/v1/wordpress-site' && req.method === 'POST' ) {
+	if (
+		url.pathname === '/functions/v1/wordpress-site' &&
+		req.method === 'POST'
+	) {
 		const raw = await readBody( req );
 		let body;
 		try {
 			body = JSON.parse( raw );
-		} catch ( e ) {
+		} catch {
 			return fail( res, 400, 'bad_request', 'The call was not JSON.' );
 		}
 		const auth = req.headers.authorization || '';
-		state.calls.push( { action: body.action, auth, plugin: req.headers[ 'x-ancrm-plugin' ] || '' } );
+		state.calls.push( {
+			action: body.action,
+			auth,
+			plugin: req.headers[ 'x-ancrm-plugin' ] || '',
+		} );
 
 		if ( body.action === 'exchange' ) {
 			const kept = state.codes[ body.code ];
 			if ( ! kept ) {
-				return fail( res, 409, 'code_expired', 'This connection request has expired. Connect again from WordPress.' );
+				return fail(
+					res,
+					409,
+					'code_expired',
+					'This connection request has expired. Connect again from WordPress.'
+				);
 			}
 			delete state.codes[ body.code ];
-			const challenge = base64url( crypto.createHash( 'sha256' ).update( body.verifier ).digest() );
+			const challenge = base64url(
+				crypto.createHash( 'sha256' ).update( body.verifier ).digest()
+			);
 			if ( challenge !== kept.challenge ) {
-				return fail( res, 409, 'challenge_mismatch', 'This connection request was not started by this site. Connect again from WordPress.' );
+				return fail(
+					res,
+					409,
+					'challenge_mismatch',
+					'This connection request was not started by this site. Connect again from WordPress.'
+				);
 			}
 			state.disconnected = false;
-			return send( res, 200, { ok: true, key: KEY, connection: connection( body.site_url ) } );
+			return send( res, 200, {
+				ok: true,
+				key: KEY,
+				connection: connection( body.site_url ),
+			} );
 		}
 
 		if ( auth !== `Bearer ${ KEY }` || state.disconnected ) {
-			return fail( res, 401, 'key_invalid', 'This site was disconnected in the CRM. Connect again.' );
+			return fail(
+				res,
+				401,
+				'key_invalid',
+				'This site was disconnected in the CRM. Connect again.'
+			);
 		}
 
 		switch ( body.action ) {
@@ -152,7 +227,10 @@ const server = http.createServer( async ( req, res ) => {
 					ok: true,
 					connection: connection( body.site && body.site.url ),
 					messenger: { key: 'msg_e2e123', enabled: true },
-					pixel: { pixel_id: '440211223344551187', ask_in_europe: false },
+					pixel: {
+						pixel_id: '440211223344551187',
+						ask_in_europe: false,
+					},
 					settings: state.settings || {
 						sync: { customers: true, orders: true, carts: true },
 						cart_minutes: 60,
@@ -168,29 +246,66 @@ const server = http.createServer( async ( req, res ) => {
 			case 'forms':
 				return send( res, 200, {
 					ok: true,
-					forms: [ { id: FORM_ID, name: 'Plan your wedding flowers', url: `http://localhost:${ PORT }/form/${ FORM_ID }`, updated_at: '2026-10-20T09:00:00Z' } ],
+					forms: [
+						{
+							id: FORM_ID,
+							name: 'Plan your wedding flowers',
+							url: `http://localhost:${ PORT }/form/${ FORM_ID }`,
+							updated_at: '2026-10-20T09:00:00Z',
+						},
+					],
 				} );
 			case 'booking_pages':
 				return send( res, 200, {
 					ok: true,
-					pages: [ { id: 'b00k-e2e', slug: 'consultation', name: 'Wedding consultation', url: `http://localhost:${ PORT }/book/consultation` } ],
+					pages: [
+						{
+							id: 'b00k-e2e',
+							slug: 'consultation',
+							name: 'Wedding consultation',
+							url: `http://localhost:${ PORT }/book/consultation`,
+						},
+					],
 				} );
 			case 'tags':
 				return send( res, 200, {
 					ok: true,
-					tags: [ { id: '9a8b7c6d-4444-4e5f-8a9b-0c1d2e3f4a5b', name: 'Customer', color: '#2C53F0' } ].concat(
-						( body.create || [] ).map( ( name, i ) => ( { id: `00000000-0000-4000-8000-00000000000${ i + 1 }`, name, color: '#888888' } ) )
+					tags: [
+						{
+							id: '9a8b7c6d-4444-4e5f-8a9b-0c1d2e3f4a5b',
+							name: 'Customer',
+							color: '#2C53F0',
+						},
+					].concat(
+						( body.create || [] ).map( ( name, i ) => ( {
+							id: `00000000-0000-4000-8000-00000000000${ i + 1 }`,
+							name,
+							color: '#888888',
+						} ) )
 					),
 				} );
 			case 'events': {
 				const results = ( body.events || [] ).map( ( event ) => {
-					const seen = state.events.some( ( e ) => e.id === event.id );
+					const seen = state.events.some(
+						( e ) => e.id === event.id
+					);
 					if ( ! seen ) {
 						state.events.push( event );
 					}
 					return seen
-						? { id: event.id, status: 'skipped', message: 'Already received.' }
-						: { id: event.id, status: 'done', record: { type: event.type, id: crypto.randomUUID() } };
+						? {
+								id: event.id,
+								status: 'skipped',
+								message: 'Already received.',
+							}
+						: {
+								id: event.id,
+								status: 'done',
+								record: {
+									type: event.type,
+									id: crypto.randomUUID(),
+								},
+							};
 				} );
 				return send( res, 200, { ok: true, results } );
 			}
@@ -198,13 +313,17 @@ const server = http.createServer( async ( req, res ) => {
 				state.disconnected = true;
 				return send( res, 200, { ok: true } );
 		}
-		return fail( res, 400, 'bad_request', 'The CRM does not know this action.' );
+		return fail(
+			res,
+			400,
+			'bad_request',
+			'The CRM does not know this action.'
+		);
 	}
 
 	return send( res, 404, '<h1>Not found</h1>' );
 } );
 
 server.listen( PORT, '0.0.0.0', () => {
-	// eslint-disable-next-line no-console
 	console.log( `Stub CRM on http://localhost:${ PORT }` );
 } );

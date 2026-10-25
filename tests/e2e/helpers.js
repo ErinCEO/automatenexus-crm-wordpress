@@ -14,9 +14,13 @@ async function reset( request ) {
 async function connect( page ) {
 	await page.goto( '/wp-admin/admin.php?page=automatenexus-crm' );
 	if ( await page.getByText( 'Not connected' ).isVisible() ) {
-		await page.getByRole( 'button', { name: 'Connect to AutomateNexus CRM' } ).click();
+		await page
+			.getByRole( 'button', { name: 'Connect to AutomateNexus CRM' } )
+			.click();
 		await page.getByRole( 'link', { name: 'Connect site' } ).click();
-		await expect( page.getByText( 'Connected to Bloom & Stem · Main workspace.' ) ).toBeVisible();
+		await expect(
+			page.getByText( 'Connected to Bloom & Stem · Main workspace.' )
+		).toBeVisible();
 	}
 }
 

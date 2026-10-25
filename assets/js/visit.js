@@ -13,17 +13,22 @@
 ( function () {
 	'use strict';
 
-	var config = window.ancrmVisit || {};
-	var name = config.cookie || 'ancrm_visit';
-	var days = config.days || 90;
-	var CLICK_IDS = /^(fbclid|gclid|gbraid|wbraid|ttclid|li_fat_id|msclkid|epik|ScCid|twclid|ad_id|hsa_ad)$/;
-	var UTM = /^utm_(source|medium|campaign|content|term)$/;
+	const config = window.ancrmVisit || {};
+	const name = config.cookie || 'ancrm_visit';
+	const days = config.days || 90;
+	const CLICK_IDS =
+		/^(fbclid|gclid|gbraid|wbraid|ttclid|li_fat_id|msclkid|epik|ScCid|twclid|ad_id|hsa_ad)$/;
+	const UTM = /^utm_(source|medium|campaign|content|term)$/;
 
 	function read() {
 		try {
-			var match = document.cookie.match( new RegExp( '(?:^|;\\s*)' + name + '=([^;]*)' ) );
-			return match ? JSON.parse( decodeURIComponent( match[ 1 ] ) ) : null;
-		} catch ( e ) {
+			const match = document.cookie.match(
+				new RegExp( '(?:^|;\\s*)' + name + '=([^;]*)' )
+			);
+			return match
+				? JSON.parse( decodeURIComponent( match[ 1 ] ) )
+				: null;
+		} catch {
 			return null;
 		}
 	}
@@ -34,59 +39,82 @@
 
 	/** This page's visit, when it is the start of one worth keeping. */
 	function thisVisit() {
-		var utm = {};
-		var clicks = {};
-		var tagged = false;
-		new URLSearchParams( location.search ).forEach( function ( value, key ) {
-			if ( ! value ) {
-				return;
+		const utm = {};
+		const clicks = {};
+		let tagged = false;
+		new URLSearchParams( window.location.search ).forEach(
+			function ( value, key ) {
+				if ( ! value ) {
+					return;
+				}
+				if ( CLICK_IDS.test( key ) ) {
+					clicks[ key ] = cut( value, 300 );
+					tagged = true;
+				} else if ( UTM.test( key ) ) {
+					utm[ key.slice( 4 ) ] = cut( value, 150 );
+					tagged = true;
+				}
 			}
-			if ( CLICK_IDS.test( key ) ) {
-				clicks[ key ] = cut( value, 300 );
-				tagged = true;
-			} else if ( UTM.test( key ) ) {
-				utm[ key.slice( 4 ) ] = cut( value, 150 );
-				tagged = true;
-			}
-		} );
-		var referrer = '';
+		);
+		let referrer = '';
 		try {
-			if ( document.referrer && new URL( document.referrer ).host !== location.host ) {
+			if (
+				document.referrer &&
+				new URL( document.referrer ).host !== window.location.host
+			) {
 				referrer = cut( document.referrer, 500 );
 			}
-		} catch ( e ) {
+		} catch {
 			referrer = '';
 		}
 		return {
-			tagged: tagged,
+			tagged,
 			visit: {
-				landing_page: cut( location.origin + location.pathname + location.search, 500 ),
-				referrer: referrer,
+				landing_page: cut(
+					window.location.origin +
+						window.location.pathname +
+						window.location.search,
+					500
+				),
+				referrer,
 				first_seen_at: new Date().toISOString(),
-				utm: utm,
+				utm,
 				click_ids: clicks,
 			},
 		};
 	}
 
 	function cookiePluginDecides() {
-		return typeof window.wp_has_consent === 'function' &&
-			!! ( window.wp_consent_type || ( window.consent_api && window.consent_api.consent_type ) );
+		return (
+			typeof window.wp_has_consent === 'function' &&
+			!! (
+				window.wp_consent_type ||
+				( window.consent_api && window.consent_api.consent_type )
+			)
+		);
 	}
 
 	function allowed() {
 		return ! cookiePluginDecides() || window.wp_has_consent( 'marketing' );
 	}
 
-	var kept = read();
-	var now = thisVisit();
+	const kept = read();
+	const now = thisVisit();
 	if ( kept && ! now.tagged ) {
 		return;
 	}
 
 	function write() {
-		var value = encodeURIComponent( JSON.stringify( now.visit ) );
-		var cookie = name + '=' + value + '; Max-Age=' + days * 86400 + '; Path=' + ( config.path || '/' ) + '; SameSite=Lax';
+		const value = encodeURIComponent( JSON.stringify( now.visit ) );
+		let cookie =
+			name +
+			'=' +
+			value +
+			'; Max-Age=' +
+			days * 86400 +
+			'; Path=' +
+			( config.path || '/' ) +
+			'; SameSite=Lax';
 		if ( config.secure ) {
 			cookie += '; Secure';
 		}
@@ -96,11 +124,14 @@
 	if ( allowed() ) {
 		write();
 	} else {
-		document.addEventListener( 'wp_listen_for_consent_change', function ( event ) {
-			var changed = event.detail || {};
-			if ( changed.marketing === 'allow' ) {
-				write();
+		document.addEventListener(
+			'wp_listen_for_consent_change',
+			function ( event ) {
+				const changed = event.detail || {};
+				if ( changed.marketing === 'allow' ) {
+					write();
+				}
 			}
-		} );
+		);
 	}
-}() );
+} )();
