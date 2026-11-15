@@ -3,7 +3,9 @@
  * Sends waiting changes to the CRM in batches of up to 50 (the `events`
  * action) and does what each answer asks (docs/crm-contract.md):
  *
- *   200   each change done, skipped (already there) or refused (never retried)
+ *   200   each change done, skipped (already there) or refused (never retried); retry: sent again
+ *         later with the CRM's message (code time_limit: the CRM ran out of time before it started
+ *         this change, so it goes again in the next batch and does not count as a try)
  *   400   the batch as a whole: its changes are sent one at a time; a single one refused
  *   401   key_invalid: the site was disconnected in the CRM, everything stops (any other 401 is tried again like a 5xx)
  *   402   the account has no active plan: the queue waits and tries hourly
@@ -23,6 +25,9 @@ defined( 'ABSPATH' ) || exit;
 final class Sender {
 
 	const BATCH = 50;
+
+	/** An order takes the CRM longest to save: a batch carries at most this many (a past-orders import is all orders). */
+	const ORDERS_PER_BATCH = 10;
 
 	/** The CRM takes up to 2,000,000 characters a call; a batch stays well under it. */
 	const MAX_BYTES = 1500000;
@@ -143,8 +148,9 @@ final class Sender {
 	}
 
 	/**
-	 * Up to one batch of due rows, under the size the CRM takes; a row sent
-	 * alone (its batch was refused) goes in a batch of its own.
+	 * Up to one batch of due rows, under the size the CRM takes and with at
+	 * most ORDERS_PER_BATCH orders; a row sent alone (its batch was refused)
+	 * goes in a batch of its own.
 	 *
 	 * @param object[] $due Due rows, in order.
 	 * @return object[]
@@ -152,16 +158,19 @@ final class Sender {
 	private static function pick( array $due ) {
 		$picked = array();
 		$bytes  = 0;
+		$orders = 0;
 		foreach ( $due as $row ) {
-			$size = strlen( (string) $row->payload );
+			$size  = strlen( (string) $row->payload );
+			$order = 'order' === $row->type;
 			if ( (int) $row->solo ) {
 				return $picked ? $picked : array( $row );
 			}
-			if ( $picked && $bytes + $size > self::MAX_BYTES ) {
+			if ( $picked && ( $bytes + $size > self::MAX_BYTES || ( $order && $orders >= self::ORDERS_PER_BATCH ) ) ) {
 				break;
 			}
 			$picked[] = $row;
 			$bytes   += $size;
+			$orders  += $order ? 1 : 0;
 		}
 		return $picked;
 	}
@@ -181,10 +190,20 @@ final class Sender {
 			}
 		}
 		foreach ( $events as $i => $item ) {
-			$row    = $item['row'];
-			$id     = (string) $item['event']->id;
-			$result = isset( $by_id[ $id ] ) ? $by_id[ $id ] : ( isset( $results[ $i ] ) && is_array( $results[ $i ] ) ? $results[ $i ] : null );
-			$status = is_array( $result ) && isset( $result['status'] ) ? $result['status'] : '';
+			$row     = $item['row'];
+			$id      = (string) $item['event']->id;
+			$result  = isset( $by_id[ $id ] ) ? $by_id[ $id ] : ( isset( $results[ $i ] ) && is_array( $results[ $i ] ) ? $results[ $i ] : null );
+			$status  = is_array( $result ) && isset( $result['status'] ) ? $result['status'] : '';
+			$message = is_array( $result ) && isset( $result['message'] ) && is_string( $result['message'] ) ? $result['message'] : '';
+			if ( 'retry' === $status ) {
+				if ( isset( $result['code'] ) && 'time_limit' === $result['code'] ) {
+					// Not started (the CRM's time for the batch ran out): in the next batch, not a try.
+					Queue::defer( array( $row ), time() );
+				} else {
+					Queue::retry_later( $row, '' !== $message ? $message : __( 'The CRM could not save this change just now.', 'automatenexus-crm' ) );
+				}
+				continue;
+			}
 			if ( ! in_array( $status, array( 'done', 'skipped', 'refused' ), true ) ) {
 				Queue::retry_later( $row, __( 'The CRM did not say what it did with this change.', 'automatenexus-crm' ) );
 				continue;
@@ -192,7 +211,7 @@ final class Sender {
 			Queue::finish(
 				$row,
 				$status,
-				isset( $result['message'] ) && is_string( $result['message'] ) ? $result['message'] : '',
+				$message,
 				isset( $result['record'] ) && is_array( $result['record'] ) ? $result['record'] : array()
 			);
 		}

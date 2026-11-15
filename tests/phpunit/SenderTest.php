@@ -328,6 +328,81 @@ final class SenderTest extends Test_Case {
 		$this->assertEqualsWithDelta( strtotime( $this->row( $id )->next_attempt_at . ' UTC' ), $next, 2 );
 	}
 
+	public function test_retry_is_sent_again_with_the_crms_message_and_a_batch_out_of_time_goes_next_without_a_try() {
+		$a = $this->add( 1 );
+		$b = $this->add( 2 );
+		$c = $this->add( 3 );
+		Stub_CRM::respond(
+			'events',
+			200,
+			array(
+				'ok'      => true,
+				'results' => array(
+					array(
+						'id'      => 'form_entry:cf7:1:entry-1',
+						'status'  => 'retry',
+						'message' => 'The CRM could not save this change just now. The site sends it again shortly.',
+					),
+					array(
+						'id'      => 'form_entry:cf7:1:entry-2',
+						'status'  => 'retry',
+						'code'    => 'time_limit',
+						'message' => 'The CRM ran out of time for this batch. The site sends this change again shortly.',
+					),
+					array(
+						'id'     => 'form_entry:cf7:1:entry-3',
+						'status' => 'done',
+					),
+				),
+			)
+		);
+		Sender::send_batch();
+		$row = $this->row( $a );
+		$this->assertSame( 'queued', $row->status );
+		$this->assertSame( '1', $row->attempts );
+		$this->assertSame( 'The CRM could not save this change just now. The site sends it again shortly.', $row->message, 'The CRM\'s words, not "did not say".' );
+		$this->assertEqualsWithDelta( time() + MINUTE_IN_SECONDS, strtotime( $row->next_attempt_at . ' UTC' ), 5 );
+		$row = $this->row( $b );
+		$this->assertSame( 'queued', $row->status );
+		$this->assertSame( '0', $row->attempts, 'Never started: not a try.' );
+		$this->assertLessThanOrEqual( time(), strtotime( $row->next_attempt_at . ' UTC' ) );
+		$this->assertSame( 'done', $this->row( $c )->status );
+
+		Sender::send_batch();
+		$this->assertSame( array( 'form_entry:cf7:1:entry-2' ), array_column( Stub_CRM::calls( 'events' )[1]['body']['events'], 'id' ), 'In the very next batch.' );
+		$this->assertSame( 'done', $this->row( $b )->status );
+		$this->assertSame( 'queued', $this->row( $a )->status, 'Still waiting its minute.' );
+	}
+
+	public function test_a_batch_carries_at_most_ten_orders() {
+		for ( $i = 1; $i <= 3; $i++ ) {
+			$this->add( $i );
+		}
+		for ( $i = 1; $i <= 23; $i++ ) {
+			Queue::add(
+				array(
+					'id'          => 'order:' . $i . ':1761386400:abcdef12',
+					'type'        => 'order',
+					'occurred_at' => '2026-10-25T10:00:00Z',
+					'data'        => array( 'id' => $i ),
+				),
+				array(
+					'object_key' => 'order:' . $i,
+					'label'      => 'order_import',
+					'summary'    => array( 'number' => (string) $i ),
+					'imported'   => true,
+				)
+			);
+		}
+		Sender::run();
+		$batches = array_column( array_column( Stub_CRM::calls( 'events' ), 'body' ), 'events' );
+		$this->assertSame( array( 13, 10, 3 ), array_map( 'count', $batches ), 'The 3 form entries and 10 orders, then 10 orders, then 3.' );
+		$this->assertSame( array( 'form_entry', 'form_entry', 'form_entry' ), array_slice( array_column( $batches[0], 'type' ), 0, 3 ) );
+		foreach ( $this->queue_rows() as $row ) {
+			$this->assertSame( 'done', $row->status );
+		}
+	}
+
 	public function test_a_401_that_is_not_key_invalid_is_tried_again_without_disconnecting() {
 		$id = $this->add( 1 );
 		Stub_CRM::respond( 'events', 401, array( 'message' => 'Invalid JWT' ) );

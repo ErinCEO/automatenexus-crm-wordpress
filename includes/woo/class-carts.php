@@ -509,12 +509,14 @@ final class Carts {
 		if ( empty( $contents['items'] ) ) {
 			return;
 		}
-		$now = Queue::now();
+		// When it was left (its last change and the store's minutes), not when this check ran: a check
+		// that runs late (a missed job) does not make a cart left days ago look fresh to the CRM.
+		$left = min( time(), (int) strtotime( $row->updated_at . ' UTC' ) + self::minutes() * MINUTE_IN_SECONDS );
 		self::update(
 			(int) $row->id,
 			array(
 				'status'       => 'abandoned',
-				'abandoned_at' => $now,
+				'abandoned_at' => gmdate( 'Y-m-d H:i:s', $left ),
 				'order_id'     => $order instanceof \WC_Order ? (int) $order->get_id() : (int) $row->order_id,
 			)
 		);

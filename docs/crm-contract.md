@@ -58,7 +58,10 @@ Connection = `{"id","organization_id","organization_name","workspace_id","worksp
 - `forms` → `{"ok":true,"forms":[{"id","name","url","updated_at"}]}`.
 - `booking_pages` → `{"ok":true,"pages":[{"id","slug","name","url"}]}`.
 - `tags` `{"create":["name",…]?}` → `{"ok":true,"tags":[{"id","name","color"}]}`.
-- `events` `{"events":[Event,…]}` (1–50) → `{"ok":true,"results":[{"id","status":"done"|"skipped"|"refused","message"?,"record"?}]}`.
+- `events` `{"events":[Event,…]}` (1–50, of which at most 10 orders) → `{"ok":true,"results":[{"id","status":"done"|"skipped"|"refused"|"retry","code"?,"message"?,"record"?}]}`.
+  `retry`: not saved this time (the CRM could not write it just now); the plugin sends it again with its backoff and
+  shows the message. `retry` with `"code":"time_limit"`: the CRM's time for the batch ran out before it started this
+  change; the plugin sends it in the next batch, not counted as a try. Any other status is treated as `retry`.
 - `disconnect` → `{"ok":true}`.
 
 ## Events
@@ -85,7 +88,8 @@ The plugin's ids:
   connected (and not paid since) is sent with `"imported": true`, so a change to it is kept quietly too.
 - `customer`: `{"id","email","first_name","last_name","phone","company","billing":{…},"created_at"}`, when a store
   customer (not someone who runs the site) registers or saves their account.
-- `cart`: `{"key","status":"abandoned"|"recovered","email","first_name","last_name","phone","currency","total","items":[{"product_id","variation_id","name","quantity","total"}],"recovery_url","updated_at","order_id"|null,"visit":Visit}`.
+- `cart` (`occurred_at`: for `abandoned`, when it was left, its last change plus the store's minutes, even when the
+  plugin noticed later; for `recovered`, when it was paid): `{"key","status":"abandoned"|"recovered","email","first_name","last_name","phone","currency","total","items":[{"product_id","variation_id","name","quantity","total"}],"recovery_url","updated_at","order_id"|null,"visit":Visit}`.
 - `form_entry`: `{"plugin":"cf7"|"wpforms"|"gravityforms"|"elementor"|"fluentforms","form_id","form_name","entry_id","fields":{"email","first_name","last_name","name","phone","company","message"},"extra":{"<label>":"<value>"},"page_url","referrer","visit":Visit,"meta":{"fbp","fbc","consent","ip","user_agent","event_id"},"submitted_at"}`.
 
 Visit = `{"landing_page","referrer","first_seen_at"|null,"utm":{"source","medium","campaign","content","term"},"click_ids":{"fbclid","gclid",…}}`

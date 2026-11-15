@@ -168,6 +168,20 @@ final class CartsTest extends Test_Case {
 		$this->assertSame( 'cart_left', $this->queue_rows()[0]->label );
 	}
 
+	public function test_a_cart_noticed_late_goes_as_left_when_it_was_left() {
+		$id = Carts::capture( 'jo@example.com', 'Jo', '', '' );
+		$this->idle( $id, 3 * 24 * 60 );
+		$updated = strtotime( $this->cart( $id )->updated_at . ' UTC' );
+		Carts::check( $id );
+		$row = $this->cart( $id );
+		$this->assertSame( 'abandoned', $row->status );
+		$this->assertSame( $updated + 60 * MINUTE_IN_SECONDS, strtotime( $row->abandoned_at . ' UTC' ), 'Its last change and the store\'s minutes, not when the check ran.' );
+		Sender::run();
+		$events = $this->sent_events( 'cart' );
+		$this->assertCount( 1, $events );
+		$this->assertSame( gmdate( 'Y-m-d\TH:i:s\Z', $updated + 60 * MINUTE_IN_SECONDS ), $events[0]['occurred_at'], 'Three days ago: the CRM keeps it quietly, with no reminder.' );
+	}
+
 	public function test_the_stores_minutes_decide_when_a_cart_is_left() {
 		$store                 = Settings::store();
 		$store['cart_minutes'] = 15;
