@@ -5,8 +5,8 @@
 	"testsEnvironment": false,
 	"plugins": [
 		"./dist/automatenexus-crm",
-		"https://downloads.wordpress.org/plugin/woocommerce.11.2.1.zip",
-		"https://downloads.wordpress.org/plugin/plugin-check.2.1.0.zip"
+		"https://downloads.wordpress.org/plugin/woocommerce.11.3.0.zip",
+		"https://downloads.wordpress.org/plugin/plugin-check.2.2.0.zip"
 	],
 	"mappings": {
 		"wp-content/mu-plugins/ancrm-e2e.php": "./tests/e2e/mu-plugin.php"

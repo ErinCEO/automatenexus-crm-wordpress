@@ -14,7 +14,7 @@ order tables and with its older posts storage. WordPress, WooCommerce and the te
 `tests/.cache`. One combination, with PHPUnit's own arguments after it:
 
 ```bash
-bin/test-php.sh php83 7.1.3 11.2.1 hpos --filter CartsTest
+bin/test-php.sh php83 7.1.4 11.3.0 hpos --filter CartsTest
 ```
 
 The CRM is a stand-in (`tests/phpunit/includes/class-stub-crm.php`) that answers as `docs/crm-contract.md` says and

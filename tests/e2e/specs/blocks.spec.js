@@ -64,20 +64,24 @@ async function publish( page ) {
 
 async function insert( page, name ) {
 	const search = page.locator( '.block-editor-inserter__search input' );
-	if ( ! ( await search.isVisible().catch( () => false ) ) ) {
+	// The inserter can still be closing from the block before: open it, search
+	// and pick, and do it again if it closed in the meantime.
+	await expect( async () => {
+		if ( ! ( await search.isVisible().catch( () => false ) ) ) {
+			await page
+				.getByRole( 'button', {
+					name: /Block Inserter|Toggle block inserter/i,
+				} )
+				.first()
+				.click( { timeout: 5000 } );
+		}
+		await search.fill( name, { timeout: 5000 } );
 		await page
-			.getByRole( 'button', {
-				name: /Block Inserter|Toggle block inserter/i,
-			} )
+			.locator( '.block-editor-block-types-list' )
+			.getByRole( 'option', { name } )
 			.first()
-			.click();
-	}
-	await search.fill( name );
-	await page
-		.locator( '.block-editor-block-types-list' )
-		.getByRole( 'option', { name } )
-		.first()
-		.click();
+			.click( { timeout: 5000 } );
+	} ).toPass( { timeout: 60000 } );
 	// WordPress 6.4 keeps the inserter open: closed, with the block's settings beside it.
 	if ( await search.isVisible().catch( () => false ) ) {
 		await page
