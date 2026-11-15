@@ -33,14 +33,27 @@ final class Store {
 	}
 
 	/**
-	 * An amount as the contract sends money: a decimal string to the store's decimals.
+	 * An amount as the contract sends money: a decimal string with at least two decimals.
 	 *
 	 * @param mixed $amount The amount.
 	 * @return string
 	 */
 	public static function money( $amount ) {
-		$decimals = function_exists( 'wc_get_price_decimals' ) ? wc_get_price_decimals() : 2;
-		return number_format( (float) $amount, max( 0, (int) $decimals ), '.', '' );
+		// Not rounded to the shop's own decimals: an order in another currency (12.99 USD in a shop
+		// that sells in yen, 1.250 KWD) keeps its own. Kept to WooCommerce's rounding precision,
+		// with at least two decimals.
+		$precision = function_exists( 'wc_get_rounding_precision' ) ? max( 2, (int) wc_get_rounding_precision() ) : 6;
+		$amount    = round( (float) $amount, $precision );
+		if ( 0.0 === $amount ) {
+			return '0.00';
+		}
+		$text = rtrim( number_format( $amount, $precision, '.', '' ), '0' );
+		$dot  = strpos( $text, '.' );
+		if ( false === $dot ) {
+			return $text . '.00';
+		}
+		$decimals = strlen( $text ) - $dot - 1;
+		return $decimals < 2 ? $text . str_repeat( '0', 2 - $decimals ) : $text;
 	}
 
 	/**

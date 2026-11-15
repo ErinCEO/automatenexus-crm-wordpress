@@ -72,6 +72,7 @@ final class Plugin {
 		Site_Chat::register();
 		Visit::register();
 		Pixel::register();
+		Privacy::register();
 		Forms\Form_Plugins::register();
 
 		if ( class_exists( 'WooCommerce' ) ) {

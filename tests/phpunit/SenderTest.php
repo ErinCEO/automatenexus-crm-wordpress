@@ -327,4 +327,26 @@ final class SenderTest extends Test_Case {
 		$this->assertIsInt( $next );
 		$this->assertEqualsWithDelta( strtotime( $this->row( $id )->next_attempt_at . ' UTC' ), $next, 2 );
 	}
+
+	public function test_a_401_that_is_not_key_invalid_is_tried_again_without_disconnecting() {
+		$id = $this->add( 1 );
+		Stub_CRM::respond( 'events', 401, array( 'message' => 'Invalid JWT' ) );
+		Sender::run();
+		$this->assertSame( 'ok', Connection::state() );
+		$this->assertTrue( Connection::is_connected() );
+		$row = $this->row( $id );
+		$this->assertSame( 'queued', $row->status );
+		$this->assertSame( '1', $row->attempts, 'Counted as a try, like a 5xx.' );
+	}
+
+	public function test_what_waited_through_a_pause_gets_its_day_again() {
+		$id = $this->add( 1 );
+		Connection::set_state( 'paused', 'No plan', time() - 1 );
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . \AutomateNexus\CRM\Installer::events_table() . ' SET deadline_at = %s', gmdate( 'Y-m-d H:i:s', time() + MINUTE_IN_SECONDS ) ) );
+		Connection::note_answer( new \AutomateNexus\CRM\Api_Response( 200, array( 'ok' => true ) ) );
+		$this->assertSame( 'ok', Connection::state() );
+		$this->assertGreaterThan( time() + 23 * HOUR_IN_SECONDS, strtotime( $this->row( $id )->deadline_at . ' UTC' ) );
+	}
 }

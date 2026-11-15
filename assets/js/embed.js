@@ -200,8 +200,47 @@
 		}
 	} );
 
+	// Embeds added after the page loaded (a page builder's popup or tab filled in later) load too.
+	let queued = false;
+	function watch() {
+		if (
+			typeof window.MutationObserver !== 'function' ||
+			! document.body
+		) {
+			return;
+		}
+		new window.MutationObserver( function ( changes ) {
+			if ( queued ) {
+				return;
+			}
+			for ( let i = 0; i < changes.length; i++ ) {
+				const added = changes[ i ].addedNodes;
+				for ( let j = 0; j < added.length; j++ ) {
+					const node = added[ j ];
+					if (
+						node.nodeType === 1 &&
+						( node.matches( 'iframe[data-ancrm-src]' ) ||
+							node.querySelector( 'iframe[data-ancrm-src]' ) )
+					) {
+						queued = true;
+						window.requestAnimationFrame( function () {
+							queued = false;
+							start();
+						} );
+						return;
+					}
+				}
+			}
+		} ).observe( document.body, { childList: true, subtree: true } );
+	}
+
 	start();
 	if ( document.readyState === 'loading' ) {
-		document.addEventListener( 'DOMContentLoaded', start );
+		document.addEventListener( 'DOMContentLoaded', function () {
+			start();
+			watch();
+		} );
+	} else {
+		watch();
 	}
 } )();

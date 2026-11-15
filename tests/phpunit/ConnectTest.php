@@ -9,6 +9,7 @@
 namespace AutomateNexus\CRM\Tests;
 
 use AutomateNexus\CRM\Admin;
+use AutomateNexus\CRM\Api;
 use AutomateNexus\CRM\Connect;
 use AutomateNexus\CRM\Connection;
 use AutomateNexus\CRM\Installer;
@@ -289,5 +290,100 @@ final class ConnectTest extends Test_Case {
 		$_POST    = array();
 		$_REQUEST = array();
 		parent::tear_down();
+	}
+
+	/**
+	 * The site as connected at another address (it was copied to this one).
+	 *
+	 * @return void
+	 */
+	private function connected_elsewhere() {
+		$this->connect();
+		$remote                           = get_option( Connection::REMOTE_OPTION );
+		$remote['connection']['site_url'] = 'https://www.bloomandstem.example';
+		update_option( Connection::REMOTE_OPTION, $remote );
+	}
+
+	public function test_a_copy_of_the_site_sends_nothing_and_does_not_disconnect_the_live_one() {
+		$this->connected_elsewhere();
+		$this->assertTrue( Connection::is_copy() );
+		Queue::add(
+			array(
+				'id'   => 'order:7:x',
+				'type' => 'order',
+				'data' => array( 'id' => 7 ),
+			),
+			array( 'object_key' => 'order:7' )
+		);
+
+		$events = Api::call( 'events', array( 'events' => array() ) );
+		$this->assertSame( 409, $events->status );
+		$this->assertSame( 'site_copy', $events->code );
+		$this->assertStringContainsString( 'bloomandstem.example', $events->message );
+		$this->assertCount( 0, Stub_CRM::calls( 'events' ) );
+		$this->assertSame( 'ok', Api::call( 'forms' )->ok() ? 'ok' : 'not ok', 'Its editor still reads the forms.' );
+
+		\AutomateNexus\CRM\Sender::run();
+		$this->assertCount( 0, Stub_CRM::calls( 'events' ) );
+		$this->assertSame( 'queued', $this->queue_rows()[0]->status, 'Kept, in case the site moved.' );
+
+		ob_start();
+		Connect::copy_notice();
+		$notice = ob_get_clean();
+		$this->assertStringContainsString( 'has stopped sending', $notice );
+		$this->assertStringContainsString( 'ancrm_site_moved', $notice );
+		$this->assertStringContainsString( 'ancrm_site_copy', $notice );
+
+		// "This is a copy": only the copy lets go; the live site's key is not switched off.
+		$_REQUEST['_wpnonce'] = wp_create_nonce( 'ancrm_site_copy' );
+		$this->redirect_of( array( Connect::class, 'site_copy' ) );
+		$this->assertCount( 0, Stub_CRM::calls( 'disconnect' ) );
+		$this->assertSame( '', Connection::key() );
+		$this->assertSame( 'cancelled', $this->queue_rows()[0]->status );
+	}
+
+	public function test_disconnect_on_a_copy_does_not_switch_off_the_live_sites_key() {
+		$this->connected_elsewhere();
+		$_REQUEST['_wpnonce'] = wp_create_nonce( 'ancrm_disconnect' );
+		$this->redirect_of( array( Connect::class, 'disconnect' ) );
+		$this->assertCount( 0, Stub_CRM::calls( 'disconnect' ) );
+		$this->assertSame( '', Connection::key() );
+	}
+
+	public function test_a_site_that_moved_tells_the_crm_and_sends_again() {
+		$this->connected_elsewhere();
+		$_REQUEST['_wpnonce'] = wp_create_nonce( 'ancrm_site_moved' );
+		$this->redirect_of( array( Connect::class, 'site_moved' ) );
+		$hello = Stub_CRM::last( 'hello' );
+		$this->assertTrue( $hello['body']['moved'] );
+		$this->assertSame( home_url(), $hello['body']['site']['url'] );
+		$this->assertFalse( Connection::is_copy() );
+		$this->assertSame( 200, Api::call( 'events', array( 'events' => array() ) )->status );
+	}
+
+	public function test_www_is_the_same_site() {
+		$this->connect();
+		$remote                           = get_option( Connection::REMOTE_OPTION );
+		$host                             = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		$remote['connection']['site_url'] = 'https://www.' . $host . '/';
+		update_option( Connection::REMOTE_OPTION, $remote );
+		$this->assertFalse( Connection::is_copy() );
+		$this->assertSame( array(), Connect::split_hosts() );
+	}
+
+	public function test_a_site_whose_admin_is_on_another_host_connects_with_a_key() {
+		$filter = static function ( $url ) {
+			return str_replace( (string) wp_parse_url( $url, PHP_URL_HOST ), 'wp.bloomandstem.example', $url );
+		};
+		add_filter( 'admin_url', $filter );
+		try {
+			$this->assertSame( array( Connection::bare_host( home_url() ), 'wp.bloomandstem.example' ), Connect::split_hosts() );
+		} finally {
+			remove_filter( 'admin_url', $filter );
+		}
+	}
+
+	public function test_connect_waits_an_hour_for_the_way_back() {
+		$this->assertSame( HOUR_IN_SECONDS, Connect::STATE_TTL );
 	}
 }

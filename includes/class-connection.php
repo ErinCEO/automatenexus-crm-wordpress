@@ -19,6 +19,8 @@ final class Connection {
 	const REMOTE_OPTION = 'ancrm_remote';
 	const STATUS_OPTION = 'ancrm_status';
 	const LAST_OPTION   = 'ancrm_last_connection';
+	const SINCE_OPTION  = 'ancrm_connected_since';
+	const MOVED_OPTION  = 'ancrm_moved_to';
 
 	const KEY_PATTERN = '/^ans_[0-9a-f]{48}$/';
 
@@ -109,6 +111,11 @@ final class Connection {
 	 */
 	public static function note_answer( Api_Response $response ) {
 		if ( 401 === $response->status ) {
+			// Only the CRM saying the key no longer works disconnects the site; any other 401 (a
+			// gateway in front of the CRM) is a problem to try again, not a disconnection.
+			if ( 'key_invalid' !== $response->code ) {
+				return;
+			}
 			if ( 'disconnected' !== self::state() ) {
 				self::set_state( 'disconnected', __( 'This site was disconnected in the CRM. Connect again.', 'automatenexus-crm' ) );
 				Scheduler::unschedule_sending();
@@ -120,6 +127,10 @@ final class Connection {
 			return;
 		}
 		if ( $response->ok() && 'ok' !== self::state() ) {
+			if ( 'paused' === self::state() ) {
+				// The plan is back: what waited through the pause gets its day again.
+				Queue::extend_deadlines();
+			}
 			self::set_state( 'ok' );
 		}
 	}
@@ -133,6 +144,8 @@ final class Connection {
 	 */
 	public static function save_key( $key, array $connection = array() ) {
 		update_option( self::KEY_OPTION, $key, false );
+		update_option( self::SINCE_OPTION, time(), false );
+		delete_option( self::MOVED_OPTION );
 		self::set_state( 'ok' );
 		if ( $connection ) {
 			$remote               = self::remote();
@@ -161,7 +174,96 @@ final class Connection {
 		delete_option( self::KEY_OPTION );
 		delete_option( self::REMOTE_OPTION );
 		delete_option( self::STATUS_OPTION );
+		delete_option( self::SINCE_OPTION );
+		delete_option( self::MOVED_OPTION );
 		Cache::flush();
+	}
+
+	/**
+	 * When this site was connected (a Unix time), 0 when it is not known.
+	 *
+	 * @return int
+	 */
+	public static function connected_since() {
+		$since = (int) get_option( self::SINCE_OPTION, 0 );
+		if ( $since > 0 ) {
+			return $since;
+		}
+		$connection = self::connection();
+		$at         = ! empty( $connection['connected_at'] ) ? strtotime( (string) $connection['connected_at'] ) : false;
+		return $at ? (int) $at : 0;
+	}
+
+	/**
+	 * A site's host as the CRM compares it: lower case, without "www.".
+	 *
+	 * @param string $url An address.
+	 * @return string
+	 */
+	public static function bare_host( $url ) {
+		$host = strtolower( (string) wp_parse_url( (string) $url, PHP_URL_HOST ) );
+		return 0 === strpos( $host, 'www.' ) ? substr( $host, 4 ) : $host;
+	}
+
+	/**
+	 * The address the site was connected at, when this site's address is now another one; '' when they match.
+	 *
+	 * @return string
+	 */
+	public static function moved_from() {
+		if ( '' === self::key() ) {
+			return '';
+		}
+		$connection = self::connection();
+		$then       = isset( $connection['site_url'] ) ? (string) $connection['site_url'] : '';
+		$then_host  = self::bare_host( $then );
+		if ( '' === $then_host || self::bare_host( self::own_url() ) === $then_host ) {
+			return '';
+		}
+		return $then;
+	}
+
+	/**
+	 * Whether this site's address is not the one it was connected at and nobody has said the site
+	 * moved: it may be a copy (a staging site) of the connected site, which must not send its
+	 * orders and entries to the live site's connection, nor disconnect it.
+	 *
+	 * @return bool
+	 */
+	public static function is_copy() {
+		return '' !== self::moved_from() && self::bare_host( self::own_url() ) !== (string) get_option( self::MOVED_OPTION, '' );
+	}
+
+	/**
+	 * The owner said the site moved to its address now: the CRM is told (hello with moved).
+	 *
+	 * @return void
+	 */
+	public static function confirm_moved() {
+		update_option( self::MOVED_OPTION, self::bare_host( self::own_url() ), false );
+	}
+
+	/**
+	 * This site's address as saved in its settings (WP_HOME when set), not one a language plugin
+	 * gives for the page being shown: what the copy check compares.
+	 *
+	 * @return string
+	 */
+	public static function own_url() {
+		return (string) get_option( 'home' );
+	}
+
+	/**
+	 * What hello sends: this site, and that it moved when the owner said so and the CRM has the old address.
+	 *
+	 * @return array
+	 */
+	public static function hello_body() {
+		$body = array( 'site' => self::site_info() );
+		if ( '' !== self::moved_from() && ! self::is_copy() ) {
+			$body['moved'] = true;
+		}
+		return $body;
 	}
 
 	/**
@@ -252,7 +354,7 @@ final class Connection {
 		if ( ! $force && time() - self::remote()['checked_at'] < self::HELLO_FRESH ) {
 			return null;
 		}
-		$response = Api::call( 'hello', array( 'site' => self::site_info() ) );
+		$response = Api::call( 'hello', self::hello_body() );
 		if ( $response->ok() ) {
 			self::save_hello( $response->data );
 		}

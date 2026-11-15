@@ -301,6 +301,30 @@ final class Queue {
 	}
 
 	/**
+	 * Since when the oldest change that is due has waited to be sent (a Unix time), 0 when none is overdue.
+	 *
+	 * @return int
+	 */
+	public static function overdue_since() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own table.
+		$oldest = $wpdb->get_var( $wpdb->prepare( "SELECT MIN(next_attempt_at) FROM %i WHERE status = 'queued' AND next_attempt_at <= %s", Installer::events_table(), self::now() ) );
+		return $oldest ? (int) strtotime( $oldest . ' UTC' ) : 0;
+	}
+
+	/**
+	 * Whether a change of this object (order:1042) is waiting or being sent.
+	 *
+	 * @param string $object_key The object.
+	 * @return bool
+	 */
+	public static function has_open( $object_key ) {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own table.
+		return (bool) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM %i WHERE object_key = %s AND status IN ('queued', 'sending') LIMIT 1", Installer::events_table(), substr( (string) $object_key, 0, 100 ) ) );
+	}
+
+	/**
 	 * Waiting changes are given another day (after a pause, or a new connection to the same account).
 	 *
 	 * @return void

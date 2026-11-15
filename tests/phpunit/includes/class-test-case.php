@@ -63,7 +63,7 @@ abstract class Test_Case extends \WP_UnitTestCase {
 		$wpdb->query( 'DELETE FROM ' . Installer::events_table() );
 		$wpdb->query( 'DELETE FROM ' . Installer::carts_table() );
 		// phpcs:enable
-		foreach ( array( 'ancrm_key', 'ancrm_remote', 'ancrm_status', 'ancrm_settings', 'ancrm_tools', 'ancrm_settings_unsent', 'ancrm_history', 'ancrm_history_done_for', 'ancrm_counts', 'ancrm_meta_auto', 'ancrm_send_lock', 'ancrm_last_connection', 'active_plugins' ) as $option ) {
+		foreach ( array( 'ancrm_key', 'ancrm_remote', 'ancrm_status', 'ancrm_settings', 'ancrm_tools', 'ancrm_settings_unsent', 'ancrm_history', 'ancrm_history_done_for', 'ancrm_counts', 'ancrm_meta_auto', 'ancrm_send_lock', 'ancrm_last_connection', 'ancrm_connected_since', 'ancrm_moved_to', 'active_plugins' ) as $option ) {
 			delete_option( $option );
 		}
 		\AutomateNexus\CRM\Cache::flush();

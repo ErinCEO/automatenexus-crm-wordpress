@@ -60,7 +60,7 @@ The service this plugin is for. It is provided by AutomateNexus: [Terms of servi
 
 = Meta pixel (connect.facebook.net) =
 
-Only when you turn on "Meta pixel" and the workspace has Meta connected in the CRM, and no other Meta plugin is on the site. Visitors' browsers load Meta's pixel from connect.facebook.net and send Meta the pages and products viewed, products added to the cart, checkout started and purchases (with their value, currency, product IDs and an event ID). With a cookie plugin that speaks the WordPress Consent API, only after the visitor allows marketing cookies. Meta's [Business Tools Terms](https://www.facebook.com/legal/terms/businesstools) and [Privacy Policy](https://www.facebook.com/privacy/policy/).
+When "Meta pixel" is on in Site tools (it is unless you turn it off), the workspace has Meta connected in the CRM, and no other Meta plugin is on the site. With no cookie plugin and "ask visitors in Europe first" on in the CRM, not for visitors in Europe. Visitors' browsers load Meta's pixel from connect.facebook.net and send Meta the pages and products viewed, products added to the cart, checkout started and purchases (with their value, currency, product IDs and an event ID). With a cookie plugin that speaks the WordPress Consent API, only after the visitor allows marketing cookies. Meta's [Business Tools Terms](https://www.facebook.com/legal/terms/businesstools) and [Privacy Policy](https://www.facebook.com/privacy/policy/).
 
 == Installation ==
 
@@ -96,6 +96,10 @@ No. The pixel's purchase in the browser and the CRM's from its server carry the 
 = Does it respect cookie consent? =
 
 Yes. With a cookie plugin that speaks the WordPress Consent API, the pixel and the visit cookie wait for the visitor's yes to marketing cookies.
+
+= I made a staging copy of my site. Will it send its test orders to the CRM? =
+
+No. A copy notices that it is at another address than the one it was connected at, sends nothing and asks whether the site moved or is a copy. Choose "This is a copy" and only the copy lets go of the connection: the live site stays connected. Deleting the plugin on a copy does not disconnect the live site either.
 
 = What happens to past orders? =
 

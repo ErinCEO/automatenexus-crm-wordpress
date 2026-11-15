@@ -14,6 +14,7 @@
 
 namespace AutomateNexus\CRM\Woo;
 
+use AutomateNexus\CRM\Connection;
 use AutomateNexus\CRM\Log;
 use AutomateNexus\CRM\Pixel;
 use AutomateNexus\CRM\Queue;
@@ -34,6 +35,7 @@ final class Orders {
 	const META_CART_KEY = '_ancrm_cart_key';
 	const META_SYNCED   = '_ancrm_synced_at';
 	const META_SENT     = '_ancrm_synced_modified';
+	const META_HASH     = '_ancrm_synced_hash';
 
 	/**
 	 * Orders changed in this request, with why.
@@ -41,6 +43,14 @@ final class Orders {
 	 * @var array<int,array<string,bool>>
 	 */
 	private static $touched = array();
+
+	/**
+	 * How many of the plugin's own notes are being written onto orders right now
+	 * (not a change of the order: nothing is queued for them).
+	 *
+	 * @var int
+	 */
+	private static $own_writes = 0;
 
 	/**
 	 * Hooks the order changes and checkout.
@@ -57,6 +67,13 @@ final class Orders {
 		add_action( 'woocommerce_checkout_create_order', array( __CLASS__, 'stamp' ), 20 );
 		add_action( 'woocommerce_store_api_checkout_update_order_meta', array( __CLASS__, 'stamp' ), 20 );
 		add_action( 'shutdown', array( __CLASS__, 'flush' ), 5 );
+		// WooCommerce Subscriptions copies an order's meta into its subscription and each renewal:
+		// not the plugin's own notes (a renewal is a purchase of its own, with its own event ID and
+		// no ad visit of its own).
+		foreach ( array( 'subscription', 'renewal_order', 'resubscribe_order' ) as $type ) {
+			add_filter( 'wc_subscriptions_' . $type . '_data', array( __CLASS__, 'drop_own_meta' ) );
+			add_filter( 'wcs_' . $type . '_meta', array( __CLASS__, 'drop_own_meta' ) );
+		}
 	}
 
 	/**
@@ -127,6 +144,30 @@ final class Orders {
 	}
 
 	/**
+	 * Meta copied from one order to another, without the plugin's own notes (_ancrm_…).
+	 *
+	 * @param mixed $data Meta by key, or rows with a meta_key (older Subscriptions).
+	 * @return mixed
+	 */
+	public static function drop_own_meta( $data ) {
+		if ( ! is_array( $data ) ) {
+			return $data;
+		}
+		foreach ( $data as $index => $value ) {
+			$key = $index;
+			if ( is_array( $value ) && isset( $value['meta_key'] ) ) {
+				$key = $value['meta_key'];
+			} elseif ( is_object( $value ) && isset( $value->meta_key ) ) {
+				$key = $value->meta_key;
+			}
+			if ( is_string( $key ) && 0 === strpos( $key, '_ancrm_' ) ) {
+				unset( $data[ $index ] );
+			}
+		}
+		return $data;
+	}
+
+	/**
 	 * Notes that an order changed.
 	 *
 	 * @param int    $order_id The order.
@@ -135,7 +176,7 @@ final class Orders {
 	 */
 	public static function touch( $order_id, $reason ) {
 		$order_id = (int) $order_id;
-		if ( $order_id <= 0 ) {
+		if ( $order_id <= 0 || self::$own_writes > 0 ) {
 			return;
 		}
 		self::$touched[ $order_id ][ $reason ] = true;
@@ -177,7 +218,7 @@ final class Orders {
 	}
 
 	/**
-	 * Whether an order is one the CRM takes (a shop order, past the checkout's draft).
+	 * Whether an order is one the CRM takes (a shop order, past the checkout's draft, not anonymized).
 	 *
 	 * @param mixed $order What wc_get_order() returned.
 	 * @return bool
@@ -185,7 +226,9 @@ final class Orders {
 	public static function is_sendable( $order ) {
 		return $order instanceof \WC_Order
 			&& 'shop_order' === $order->get_type()
-			&& ! in_array( $order->get_status(), self::SKIP_STATUSES, true );
+			&& ! in_array( $order->get_status(), self::SKIP_STATUSES, true )
+			// Its personal data erased (WooCommerce's privacy tools): it would reach the CRM as "deleted@site.invalid".
+			&& 'yes' !== $order->get_meta( '_anonymized' );
 	}
 
 	/**
@@ -197,7 +240,13 @@ final class Orders {
 	 * @return int The queue row, 0 when nothing was queued.
 	 */
 	public static function queue( \WC_Order $order, $label, $imported ) {
-		$data     = Order_Payload::build( $order, $imported );
+		$data = Order_Payload::build( $order, $imported || self::before_connection( $order ) );
+		$hash = self::state_hash( $data );
+		// Saved again by something else with nothing the CRM keeps changed (another plugin re-saving
+		// every order, a note added): the CRM has it as it is.
+		if ( ! $imported && $hash === (string) $order->get_meta( self::META_HASH ) && ! Queue::has_open( 'order:' . $order->get_id() ) ) {
+			return 0;
+		}
 		$modified = $data['modified_at'] ? $data['modified_at'] : gmdate( 'Y-m-d\TH:i:s\Z' );
 		$event    = array(
 			// Type : WooCommerce id : modified time, and what the order holds, so two changes in the same second are two changes.
@@ -214,6 +263,7 @@ final class Orders {
 			'total'    => $data['total'],
 			'currency' => $data['currency'],
 			'status'   => $data['status'],
+			'hash'     => $hash,
 		);
 		if ( 'order_refund' === $label && $latest ) {
 			$summary['refunded']     = Store::money( $latest->get_amount() );
@@ -282,7 +332,7 @@ final class Orders {
 			$order->update_meta_data( self::META_CART_KEY, $cart_key );
 		}
 		if ( $order->get_id() ) {
-			$order->save_meta_data();
+			self::save_own_meta( $order, array() );
 		}
 	}
 
@@ -296,7 +346,74 @@ final class Orders {
 		if ( $order->get_meta( Order_Payload::META_EVENT_ID ) ) {
 			return;
 		}
-		$order->update_meta_data( Order_Payload::META_EVENT_ID, Pixel::event_id() );
-		$order->save_meta_data();
+		self::save_own_meta( $order, array( Order_Payload::META_EVENT_ID => Pixel::event_id() ) );
+	}
+
+	/**
+	 * Writes the plugin's own notes onto an order (its event ID, its cart, what the CRM has of it)
+	 * without that counting as a change of the order. With WooCommerce's order tables a note
+	 * otherwise saves the whole order again: a new modified time, every plugin told the order
+	 * changed, and this plugin sending it once more, over and over.
+	 *
+	 * @param \WC_Order           $order The order.
+	 * @param array<string,mixed> $meta  The notes, by key.
+	 * @return void
+	 */
+	public static function save_own_meta( \WC_Order $order, array $meta ) {
+		foreach ( $meta as $key => $value ) {
+			$order->update_meta_data( $key, $value );
+		}
+		if ( ! $order->get_id() ) {
+			return;
+		}
+		++self::$own_writes;
+		add_filter( 'woocommerce_orders_table_datastore_should_save_after_meta_change', array( __CLASS__, 'no_full_save' ), 999 );
+		try {
+			$order->save_meta_data();
+		} finally {
+			remove_filter( 'woocommerce_orders_table_datastore_should_save_after_meta_change', array( __CLASS__, 'no_full_save' ), 999 );
+			--self::$own_writes;
+		}
+	}
+
+	/**
+	 * Keeps WooCommerce (8.8 and later) from saving the whole order after one of the plugin's own notes.
+	 *
+	 * @return bool
+	 */
+	public static function no_full_save() {
+		return false;
+	}
+
+	/**
+	 * What the CRM keeps of an order, as one value: the same when only the modified time moved.
+	 *
+	 * @param array $data The order's data as sent.
+	 * @return string
+	 */
+	public static function state_hash( array $data ) {
+		unset( $data['modified_at'] );
+		return md5( (string) wp_json_encode( $data ) );
+	}
+
+	/**
+	 * Whether an order is from before the site was connected (and not paid since): the CRM
+	 * keeps it quietly, like a past order brought in, so a change to an old order (a note, a
+	 * refund, another plugin saving it) starts no "Purchase paid" workflow and sends Meta nothing.
+	 *
+	 * @param \WC_Order $order The order.
+	 * @return bool
+	 */
+	public static function before_connection( \WC_Order $order ) {
+		$since = Connection::connected_since();
+		if ( ! $since ) {
+			return false;
+		}
+		$paid = $order->get_date_paid();
+		if ( $paid ) {
+			return $paid->getTimestamp() < $since;
+		}
+		$created = $order->get_date_created();
+		return $created && $created->getTimestamp() < $since;
 	}
 }

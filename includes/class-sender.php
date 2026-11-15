@@ -5,7 +5,7 @@
  *
  *   200   each change done, skipped (already there) or refused (never retried)
  *   400   the batch as a whole: its changes are sent one at a time; a single one refused
- *   401   the site was disconnected in the CRM: everything stops
+ *   401   key_invalid: the site was disconnected in the CRM, everything stops (any other 401 is tried again like a 5xx)
  *   402   the account has no active plan: the queue waits and tries hourly
  *   429   tried again after Retry-After
  *   5xx   or no answer: each change tried again after 1 min, 5 min, 30 min, 2 h, 12 h, for a day
@@ -47,7 +47,7 @@ final class Sender {
 	 * @return void
 	 */
 	public static function run() {
-		if ( ! Connection::is_connected() ) {
+		if ( ! Connection::is_connected() || Connection::is_copy() ) {
 			return;
 		}
 		if ( ! self::lock() ) {
@@ -120,7 +120,13 @@ final class Sender {
 				Queue::finish( $sent[0], 'refused', $response->message );
 				return 'continue';
 			case 401:
-				Queue::defer( $sent, time() );
+				if ( 'key_invalid' === $response->code ) {
+					Queue::defer( $sent, time() );
+					return 'stop';
+				}
+				foreach ( $sent as $row ) {
+					Queue::retry_later( $row, $response->message );
+				}
 				return 'stop';
 			case 402:
 				Queue::defer( $sent, time() + HOUR_IN_SECONDS );

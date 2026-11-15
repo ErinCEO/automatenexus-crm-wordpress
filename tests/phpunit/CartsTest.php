@@ -162,7 +162,7 @@ final class CartsTest extends Test_Case {
 			),
 			$data['items']
 		);
-		$this->assertSame( home_url( '/?ancrm_cart=' . $row->cart_key ), $data['recovery_url'] );
+		$this->assertSame( add_query_arg( 'ancrm_cart', $row->cart_key, wc_get_checkout_url() ), $data['recovery_url'] );
 		$this->assertNull( $data['order_id'] );
 		$this->assertSame( array( 'landing_page', 'referrer', 'first_seen_at', 'utm', 'click_ids' ), array_keys( $data['visit'] ) );
 		$this->assertSame( 'cart_left', $this->queue_rows()[0]->label );
@@ -291,6 +291,9 @@ final class CartsTest extends Test_Case {
 		Carts::check( $id );
 		WC()->cart->empty_cart();
 		WC()->session->set( Carts::SESSION_KEY, '' );
+		// The shopper, in another browser, not signed in.
+		wp_set_current_user( 0 );
+		WC()->customer = new \WC_Customer( 0, true );
 
 		$_GET     = array(
 			'ancrm_cart'   => $key,
@@ -337,5 +340,47 @@ final class CartsTest extends Test_Case {
 		global $wpdb;
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		return $wpdb->get_results( 'SELECT * FROM ' . Installer::carts_table() . ' ORDER BY id ASC' );
+	}
+
+	public function test_someone_signed_in_following_a_link_keeps_their_own_account() {
+		$id  = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '+1 555 0111' );
+		$key = $this->cart( $id )->cart_key;
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+		WC()->cart->empty_cart();
+		WC()->session->set( Carts::SESSION_KEY, '' );
+		$admin = get_userdata( $this->admin_id );
+		WC()->customer = new \WC_Customer( $this->admin_id );
+
+		$_GET = array(
+			'ancrm_cart' => $key,
+			'x'          => array( '1' ),
+		);
+		$location = $this->redirect_of( array( Carts::class, 'maybe_restore' ) );
+		$this->assertStringStartsWith( wc_get_checkout_url(), $location, 'A list in the link is left out, not a fatal error.' );
+		$this->assertStringNotContainsString( 'x%5B', $location );
+		$this->assertCount( 1, WC()->cart->get_cart(), 'The cart is put back.' );
+		$this->assertNotSame( 'jo@example.com', ( new \WC_Customer( $this->admin_id ) )->get_billing_email(), 'The shopper\'s details are not saved onto the signed-in account.' );
+		$this->assertSame( '', (string) get_user_meta( $admin->ID, 'billing_phone', true ) );
+	}
+
+	public function test_a_persons_carts_and_log_are_exported_and_erased() {
+		$id = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '+1 555 0111' );
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+		$this->assertNotEmpty( $this->queue_rows() );
+
+		$export = \AutomateNexus\CRM\Privacy::export( 'jo@example.com' );
+		$groups = array_unique( wp_list_pluck( $export['data'], 'group_id' ) );
+		$this->assertContains( 'ancrm-carts', $groups );
+		$this->assertContains( 'ancrm-log', $groups );
+		$this->assertTrue( $export['done'] );
+
+		$erased = \AutomateNexus\CRM\Privacy::erase( 'jo@example.com' );
+		$this->assertTrue( $erased['items_removed'] );
+		$this->assertNull( Carts::find( $id ) );
+		$this->assertSame( array(), $this->queue_rows() );
+		$this->assertSame( array(), \AutomateNexus\CRM\Privacy::export( 'jo@example.com' )['data'] );
+		$this->assertArrayHasKey( 'automatenexus-crm', apply_filters( 'wp_privacy_personal_data_erasers', array() ) );
 	}
 }

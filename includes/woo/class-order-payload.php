@@ -46,6 +46,8 @@ final class Order_Payload {
 			'shipping_total'       => Store::money( $order->get_shipping_total() ),
 			'discount_total'       => Store::money( $order->get_discount_total() ),
 			'payment_method_title' => (string) $order->get_payment_method_title(),
+			'coupons'              => array_values( array_map( 'strval', (array) $order->get_coupon_codes() ) ),
+			'created_via'          => (string) $order->get_created_via(),
 			'edit_url'             => (string) $order->get_edit_order_url(),
 			'customer'             => self::customer( $order ),
 			'shipping'             => self::shipping( $order ),

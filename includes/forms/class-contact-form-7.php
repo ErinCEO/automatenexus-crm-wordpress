@@ -17,12 +17,14 @@ defined( 'ABSPATH' ) || exit;
 final class Contact_Form_7 {
 
 	/**
-	 * Hooks "mail sent".
+	 * Hooks an entry that passed Contact Form 7's checks, whether or not the site's own email then
+	 * went out (a site whose email is broken still gets its leads into the CRM).
 	 *
 	 * @return void
 	 */
 	public static function register() {
 		add_action( 'wpcf7_mail_sent', array( __CLASS__, 'on_sent' ) );
+		add_action( 'wpcf7_mail_failed', array( __CLASS__, 'on_sent' ) );
 	}
 
 	/**

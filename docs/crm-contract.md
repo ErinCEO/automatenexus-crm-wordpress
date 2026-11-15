@@ -77,9 +77,12 @@ The plugin's ids:
 
 - `order`: the order's whole current state, on every change (placed, paid, a new status, refunded, edited) and for
   past orders brought in (`"imported": true`):
-  `{"id","number","status","currency","created_at","modified_at","paid_at"|null,"total","subtotal","tax_total","shipping_total","discount_total","payment_method_title","edit_url","customer":{"id","email","first_name","last_name","phone","company","billing":{"address_1","address_2","city","state","postcode","country"}},"shipping":{…}|null,"items":[{"id","product_id","variation_id","name","sku","quantity","subtotal","total","tax","tag_ids"}],"refunds":[{"id","amount","reason","created_at","items":[{"item_id","amount"}]}],"visit":Visit,"meta":{"event_id","fbp","fbc","consent","ip","user_agent","page_url"},"imported"}`.
-  Money is a decimal string to the store's decimals. `shipping` is the shipping address (null when the order ships
+  `{"id","number","status","currency","created_at","modified_at","paid_at"|null,"total","subtotal","tax_total","shipping_total","discount_total","payment_method_title","coupons":[string],"created_via","edit_url","customer":{"id","email","first_name","last_name","phone","company","billing":{"address_1","address_2","city","state","postcode","country"}},"shipping":{…}|null,"items":[{"id","product_id","variation_id","name","sku","quantity","subtotal","total","tax","tag_ids"}],"refunds":[{"id","amount","reason","created_at","items":[{"item_id","amount"}]}],"visit":Visit,"meta":{"event_id","fbp","fbc","consent","ip","user_agent","page_url"},"imported"}`.
+  Money is a decimal string with at least two decimals (as many as the order's currency has, so "1500.00", "12.99", "1.250"). `shipping` is the shipping address (null when the order ships
   nowhere; the CRM then keeps the billing address). A `checkout-draft` (or trashed) order is never sent.
+  `coupons` are the coupon codes used; `created_via` is WooCommerce's own word for where the order was made (`checkout`,
+  `store-api`, `admin`, `subscription` for a Subscriptions renewal, or ""). An order made before the site was
+  connected (and not paid since) is sent with `"imported": true`, so a change to it is kept quietly too.
 - `customer`: `{"id","email","first_name","last_name","phone","company","billing":{…},"created_at"}`, when a store
   customer (not someone who runs the site) registers or saves their account.
 - `cart`: `{"key","status":"abandoned"|"recovered","email","first_name","last_name","phone","currency","total","items":[{"product_id","variation_id","name","quantity","total"}],"recovery_url","updated_at","order_id"|null,"visit":Visit}`.

@@ -53,6 +53,24 @@ final class Scheduler {
 	public static function send_at( $timestamp ) {
 		$timestamp = max( time(), (int) $timestamp );
 		self::single_at( self::SEND, $timestamp, array() );
+		if ( $timestamp <= time() && ! self::has_action_scheduler() ) {
+			// WP-Cron only runs on a later page load, which on a quiet site behind a page cache may
+			// be hours away: started once this request is over.
+			add_action( 'shutdown', array( __CLASS__, 'start_cron' ), 20 );
+		}
+	}
+
+	/**
+	 * Starts WP-Cron now, in the background (unless the site runs it from a server cron job).
+	 *
+	 * @return void
+	 */
+	public static function start_cron() {
+		remove_action( 'shutdown', array( __CLASS__, 'start_cron' ), 20 );
+		if ( ( defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON ) || wp_doing_cron() || ! function_exists( 'spawn_cron' ) ) {
+			return;
+		}
+		spawn_cron();
 	}
 
 	/**

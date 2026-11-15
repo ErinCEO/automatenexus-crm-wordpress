@@ -209,11 +209,21 @@ test( 'a refund made in the admin reaches the CRM with its line', async ( {
 			.first()
 	).toContainText( 'Bruised petals', { timeout: 30000 } );
 
-	await send( request );
-	const orders = ( await events( request, 'order' ) ).filter(
-		( e ) => e.data.id === orderId
-	);
-	const last = orders[ orders.length - 1 ].data;
+	// WordPress answers the browser before the refund's request has queued the order (at its very
+	// end), so the order may only be there for the next send.
+	const lastOrder = async () => {
+		await send( request );
+		const orders = ( await events( request, 'order' ) ).filter(
+			( e ) => e.data.id === orderId
+		);
+		return orders[ orders.length - 1 ].data;
+	};
+	await expect
+		.poll( async () => ( await lastOrder() ).refunds.length, {
+			timeout: 20000,
+		} )
+		.toBe( 1 );
+	const last = await lastOrder();
 	expect( last.refunds ).toHaveLength( 1 );
 	expect( last.refunds[ 0 ] ).toMatchObject( {
 		amount: '24.00',
@@ -285,7 +295,7 @@ test( 'a cart left at the classic checkout is sent as abandoned, put back by its
 		},
 	] );
 	expect( left.data.recovery_url ).toMatch(
-		new RegExp( '^' + SITE + '/\\?ancrm_cart=[0-9a-f]{32}$' )
+		new RegExp( '^' + SITE + '/.*[?&]ancrm_cart=[0-9a-f]{32}$' )
 	);
 
 	// The link from the CRM's email, opened later in another browser.

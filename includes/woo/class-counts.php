@@ -67,7 +67,8 @@ final class Counts {
 			return;
 		}
 		if ( 'order' === $row->type ) {
-			self::order_in_crm( $event['data'] );
+			$summary = json_decode( (string) $row->summary, true );
+			self::order_in_crm( $event['data'], is_array( $summary ) && isset( $summary['hash'] ) ? (string) $summary['hash'] : '' );
 		} elseif ( 'customer' === $row->type ) {
 			self::customer_in_crm( $event['data'] );
 		}
@@ -76,18 +77,24 @@ final class Counts {
 	/**
 	 * An order the CRM has.
 	 *
-	 * @param array $data The order's data as sent.
+	 * @param array  $data The order's data as sent.
+	 * @param string $hash What the CRM keeps of it, as one value (Orders::state_hash()).
 	 * @return void
 	 */
-	private static function order_in_crm( array $data ) {
+	private static function order_in_crm( array $data, $hash = '' ) {
 		$order = wc_get_order( isset( $data['id'] ) ? (int) $data['id'] : 0 );
 		if ( ! $order instanceof \WC_Order ) {
 			return;
 		}
 		$first = ! $order->get_meta( Orders::META_SYNCED );
-		$order->update_meta_data( Orders::META_SYNCED, time() );
-		$order->update_meta_data( Orders::META_SENT, isset( $data['modified_at'] ) ? (string) $data['modified_at'] : '' );
-		$order->save_meta_data();
+		$notes = array(
+			Orders::META_SYNCED => time(),
+			Orders::META_SENT   => isset( $data['modified_at'] ) ? (string) $data['modified_at'] : '',
+		);
+		if ( '' !== $hash ) {
+			$notes[ Orders::META_HASH ] = $hash;
+		}
+		Orders::save_own_meta( $order, $notes );
 		if ( ! $first ) {
 			return;
 		}

@@ -7,18 +7,37 @@
  * @var array $ancrm Nothing.
  */
 
+use AutomateNexus\CRM\Connect;
 use AutomateNexus\CRM\Endpoints;
 
 defined( 'ABSPATH' ) || exit;
 
-$ancrm_can = current_user_can( 'manage_options' );
+$ancrm_can   = current_user_can( 'manage_options' );
+$ancrm_split = Connect::split_hosts();
 ?>
 <div class="ancrm-box ancrm-connect">
 	<h2 class="ancrm-connect__title"><?php esc_html_e( 'Connect this site to your CRM', 'automatenexus-crm' ); ?></h2>
 	<p class="ancrm-muted ancrm-connect__lede">
 		<?php esc_html_e( 'You\'ll sign in to AutomateNexus CRM and choose the account and workspace this site belongs to. Then you can add your forms, booking pages and site chat here, and your WooCommerce customers and orders go straight into the CRM.', 'automatenexus-crm' ); ?>
 	</p>
+	<?php if ( $ancrm_can && $ancrm_split ) : ?>
+		<div class="notice notice-info inline">
+			<p>
+				<?php
+				echo esc_html(
+					sprintf(
+						/* translators: 1: the site's address, such as example.com; 2: its admin's address, such as wp.example.com. */
+						__( 'This site\'s address (%1$s) and its admin\'s address (%2$s) are not the same, so the Connect button cannot bring you back here. Connect with a key instead.', 'automatenexus-crm' ),
+						$ancrm_split[0],
+						$ancrm_split[1]
+					)
+				);
+				?>
+			</p>
+		</div>
+	<?php endif; ?>
 	<?php if ( $ancrm_can ) : ?>
+		<?php if ( ! $ancrm_split ) : ?>
 		<div class="ancrm-row">
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 				<input type="hidden" name="action" value="ancrm_connect">
@@ -27,7 +46,8 @@ $ancrm_can = current_user_can( 'manage_options' );
 			</form>
 			<button type="button" class="button-link ancrm-link" aria-expanded="false" aria-controls="ancrm-paste-key" data-ancrm-toggle="ancrm-paste-key"><?php esc_html_e( 'Paste a connection key instead', 'automatenexus-crm' ); ?></button>
 		</div>
-		<form id="ancrm-paste-key" class="ancrm-paste" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" hidden>
+		<?php endif; ?>
+		<form id="ancrm-paste-key" class="ancrm-paste" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>"<?php echo $ancrm_split ? '' : ' hidden'; ?>>
 			<input type="hidden" name="action" value="ancrm_paste_key">
 			<?php wp_nonce_field( 'ancrm_paste_key' ); ?>
 			<label for="ancrm-key"><?php esc_html_e( 'Connection key', 'automatenexus-crm' ); ?></label>

@@ -394,4 +394,8 @@ final class FormsTest extends Test_Case {
 		$this->assertContains( 'cf7:12', $keys );
 		$this->assertContains( 'gravityforms:3', $keys );
 	}
+
+	public function test_contact_form_7_entries_go_also_when_the_sites_email_failed() {
+		$this->assertNotFalse( has_action( 'wpcf7_mail_failed', array( \AutomateNexus\CRM\Forms\Contact_Form_7::class, 'on_sent' ) ) );
+	}
 }

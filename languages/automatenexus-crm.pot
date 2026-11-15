@@ -3,13 +3,13 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: AutomateNexus CRM 1.0.0\n"
-"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/automatenexus-crm/\n"
+"Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/automatenexus-crm\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-25T09:38:42+00:00\n"
+"POT-Creation-Date: 2026-11-15T13:44:37+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: automatenexus-crm\n"
@@ -20,9 +20,11 @@ msgstr ""
 #: includes/admin/views/header.php:38
 #: includes/class-admin.php:53
 #: includes/class-admin.php:54
-#: includes/class-connect.php:157
-#: includes/class-connect.php:220
-#: includes/class-plugin.php:131
+#: includes/class-connect.php:173
+#: includes/class-connect.php:236
+#: includes/class-plugin.php:132
+#: includes/class-privacy.php:48
+#: includes/class-privacy.php:62
 #: includes/woo/class-product-box.php:42
 msgid "AutomateNexus CRM"
 msgstr ""
@@ -43,15 +45,17 @@ msgid "https://automatenexuscrm.com/"
 msgstr ""
 
 #: includes/admin/views/activity-table.php:18
+#: includes/class-privacy.php:151
 msgid "When"
 msgstr ""
 
 #: includes/admin/views/activity-table.php:19
+#: includes/class-privacy.php:139
 msgid "What"
 msgstr ""
 
 #: includes/admin/views/activity-table.php:20
-#: includes/class-embeds.php:239
+#: includes/class-embeds.php:247
 #: build/blocks/form/index.js:1
 #: src/shared/embed-edit.js:42
 msgid "Form"
@@ -69,52 +73,58 @@ msgstr ""
 msgid "Retry now"
 msgstr ""
 
-#: includes/admin/views/connect.php:17
+#: includes/admin/views/connect.php:19
 msgid "Connect this site to your CRM"
 msgstr ""
 
-#: includes/admin/views/connect.php:19
+#: includes/admin/views/connect.php:21
 msgid "You'll sign in to AutomateNexus CRM and choose the account and workspace this site belongs to. Then you can add your forms, booking pages and site chat here, and your WooCommerce customers and orders go straight into the CRM."
 msgstr ""
 
-#: includes/admin/views/connect.php:26
+#. translators: 1: the site's address, such as example.com; 2: its admin's address, such as wp.example.com.
+#: includes/admin/views/connect.php:30
+#, php-format
+msgid "This site's address (%1$s) and its admin's address (%2$s) are not the same, so the Connect button cannot bring you back here. Connect with a key instead."
+msgstr ""
+
+#: includes/admin/views/connect.php:45
 #: build/blocks/booking/index.js:2
 #: build/blocks/form/index.js:2
 #: src/shared/embed-edit.js:326
 msgid "Connect to AutomateNexus CRM"
 msgstr ""
 
-#: includes/admin/views/connect.php:28
+#: includes/admin/views/connect.php:47
 msgid "Paste a connection key instead"
 msgstr ""
 
-#: includes/admin/views/connect.php:33
+#: includes/admin/views/connect.php:53
 msgid "Connection key"
 msgstr ""
 
-#: includes/admin/views/connect.php:36
+#: includes/admin/views/connect.php:56
 msgid "Connect"
 msgstr ""
 
-#: includes/admin/views/connect.php:38
+#: includes/admin/views/connect.php:58
 msgid "Make one in the CRM: Settings, Integrations, WordPress, \"Connect with a key\". Use it for a site the Connect button cannot reach, such as a staging site behind a password."
 msgstr ""
 
-#: includes/admin/views/connect.php:41
+#: includes/admin/views/connect.php:61
 msgid "Ask an administrator of this site to connect it."
 msgstr ""
 
 #. translators: 1: a link "Start a free trial", 2: a link "Privacy policy".
-#: includes/admin/views/connect.php:47
+#: includes/admin/views/connect.php:67
 #, php-format
 msgid "Don't have an account? %1$s. Connecting sends this site's address and name to AutomateNexus CRM. %2$s"
 msgstr ""
 
-#: includes/admin/views/connect.php:48
+#: includes/admin/views/connect.php:68
 msgid "Start a free trial"
 msgstr ""
 
-#: includes/admin/views/connect.php:49
+#: includes/admin/views/connect.php:69
 msgid "Privacy policy"
 msgstr ""
 
@@ -152,25 +162,33 @@ msgstr ""
 msgid "AutomateNexus CRM screens"
 msgstr ""
 
-#: includes/admin/views/notices.php:31
-#: includes/class-connection.php:113
+#: includes/admin/views/notices.php:32
+#: includes/class-connection.php:120
 msgid "This site was disconnected in the CRM. Connect again."
 msgstr ""
 
-#: includes/admin/views/notices.php:32
+#: includes/admin/views/notices.php:33
 msgid "Nothing is sent until it is connected; what waits to be sent is kept."
 msgstr ""
 
-#: includes/admin/views/notices.php:38
+#: includes/admin/views/notices.php:39
 msgid "The CRM account this site is connected to has no active plan, so nothing is sent until it does."
 msgstr ""
 
-#: includes/admin/views/notices.php:39
+#: includes/admin/views/notices.php:40
 msgid "Sync is paused and nothing is lost: what waits is sent once the plan is active again. This site checks every hour."
 msgstr ""
 
-#: includes/admin/views/notices.php:40
+#: includes/admin/views/notices.php:41
 msgid "Plans in the CRM"
+msgstr ""
+
+#: includes/admin/views/notices.php:50
+msgid "Some changes have waited more than half an hour to be sent to the CRM."
+msgstr ""
+
+#: includes/admin/views/notices.php:51
+msgid "This usually means WordPress's scheduled tasks are not running on this site: a site with few visitors behind a page cache, or one where they are switched off (DISABLE_WP_CRON) with nothing running them instead. Ask your host to run wp-cron.php every five minutes."
 msgstr ""
 
 #. translators: 1: a person's name, 2: a date such as "24 October".
@@ -319,7 +337,7 @@ msgid "Add one with the %s block."
 msgstr ""
 
 #: includes/admin/views/overview.php:131
-#: includes/class-embeds.php:239
+#: includes/class-embeds.php:247
 #: build/blocks/booking/index.js:1
 #: src/shared/embed-edit.js:80
 #: src/shared/embed-edit.js:81
@@ -802,103 +820,143 @@ msgstr ""
 msgid "That change is no longer waiting."
 msgstr ""
 
-#: includes/class-api.php:42
+#. translators: 1: this site's address now, 2: the address it was connected at.
+#: includes/class-api.php:35
+#, php-format
+msgid "Nothing is sent: this site is at %1$s, but it was connected at %2$s. Say whether the site moved or is a copy."
+msgstr ""
+
+#: includes/class-api.php:59
 #: includes/class-cache.php:44
 msgid "This site is not connected to AutomateNexus CRM."
 msgstr ""
 
 #. translators: %s: the error from the site's server, such as "Connection timed out".
-#: includes/class-api.php:109
+#: includes/class-api.php:132
 #, php-format
 msgid "The CRM could not be reached (%s)."
 msgstr ""
 
 #. translators: %d: an HTTP status such as 503.
-#: includes/class-api.php:133
+#: includes/class-api.php:156
 #, php-format
 msgid "The CRM had a problem (%d). It will be tried again."
 msgstr ""
 
 #. translators: %d: an HTTP status such as 404.
-#: includes/class-api.php:135
+#: includes/class-api.php:158
 #, php-format
 msgid "The CRM gave an answer this plugin did not expect (%d)."
 msgstr ""
 
-#: includes/class-connect.php:137
+#: includes/class-connect.php:153
 msgid "This connection was started somewhere else or more than ten minutes ago, so it was not used. Connect again."
 msgstr ""
 
-#: includes/class-connect.php:142
+#: includes/class-connect.php:158
 msgid "Nothing was connected."
 msgstr ""
 
 #. translators: %s: where the site was connected, such as "Bloom & Stem · Main workspace".
-#: includes/class-connect.php:156
-#: includes/class-connect.php:219
+#: includes/class-connect.php:172
+#: includes/class-connect.php:235
 #, php-format
 msgid "Connected to %s."
 msgstr ""
 
-#: includes/class-connect.php:181
+#: includes/class-connect.php:197
 msgid "The site could not be connected. Connect again."
 msgstr ""
 
-#: includes/class-connect.php:185
+#: includes/class-connect.php:201
 msgid "The CRM did not send a key this plugin can use. Connect again."
 msgstr ""
 
-#: includes/class-connect.php:202
+#: includes/class-connect.php:218
 msgid "That is not a connection key. A key starts with ans_ and is followed by 48 letters and numbers; copy it again from the CRM."
 msgstr ""
 
-#: includes/class-connect.php:208
+#: includes/class-connect.php:224
 msgid "The CRM does not know this key, or it was disconnected. Make a new one in the CRM: Settings, Integrations, WordPress, \"Connect with a key\"."
 msgstr ""
 
-#: includes/class-connect.php:251
+#: includes/class-connect.php:267
 msgid "Not sent: the site was connected to another account."
 msgstr ""
 
-#: includes/class-connect.php:276
+#: includes/class-connect.php:292
 msgid "This site is no longer connected. What it sent stays in the CRM."
 msgstr ""
 
-#: includes/class-connect.php:289
+#: includes/class-connect.php:306
 msgid "Not sent: the site was disconnected."
 msgstr ""
 
+#: includes/class-connect.php:330
+msgid "AutomateNexus CRM has stopped sending to the CRM."
+msgstr ""
+
+#. translators: 1: this site's address now, 2: the address it was connected at.
+#: includes/class-connect.php:335
+#, php-format
+msgid "This site is at %1$s, but it was connected to the CRM at %2$s. If this is a copy of that site (a staging site), its orders and form entries must not go to the live site's connection."
+msgstr ""
+
+#. translators: %s: this site's address now.
+#: includes/class-connect.php:344
+#, php-format
+msgid "The site moved to %s"
+msgstr ""
+
+#: includes/class-connect.php:348
+msgid "This is a copy: disconnect only this copy"
+msgstr ""
+
+#. translators: %s: this site's address.
+#: includes/class-connect.php:383
+#, php-format
+msgid "The CRM now knows this site as %s, and sending carries on."
+msgstr ""
+
+#: includes/class-connect.php:398
+msgid "Not sent: this site is a copy of the connected site."
+msgstr ""
+
+#: includes/class-connect.php:405
+msgid "This copy is no longer connected, and the live site's connection is untouched. Connect this copy on its own if it should send to the CRM."
+msgstr ""
+
 #. translators: %s: a workspace's name, such as "Main".
-#: includes/class-connection.php:238
+#: includes/class-connection.php:340
 #, php-format
 msgid "%s workspace"
 msgstr ""
 
 #. translators: Shown on a CRM form's close button.
 #: includes/class-embeds.php:80
-#: includes/class-embeds.php:219
+#: includes/class-embeds.php:227
 msgid "Close"
 msgstr ""
 
-#: includes/class-embeds.php:176
+#: includes/class-embeds.php:178
 msgid "This shows once the site is connected to AutomateNexus CRM."
 msgstr ""
 
-#: includes/class-embeds.php:179
+#: includes/class-embeds.php:181
 msgid "Choose which CRM form to show."
 msgstr ""
 
-#: includes/class-embeds.php:182
+#: includes/class-embeds.php:184
 msgid "Choose which booking page to show."
 msgstr ""
 
-#: includes/class-embeds.php:193
+#: includes/class-embeds.php:195
 #: build/blocks/form/index.js:2
 #: src/shared/embed-edit.js:63
 msgid "Open the form"
 msgstr ""
 
-#: includes/class-embeds.php:193
+#: includes/class-embeds.php:195
 #: build/blocks/booking/index.js:2
 #: src/shared/embed-edit.js:102
 msgid "Book a time"
@@ -958,33 +1016,81 @@ msgstr ""
 msgid "There is no cookie plugin on this site, so it loads for every visitor."
 msgstr ""
 
-#: includes/class-plugin.php:125
+#: includes/class-plugin.php:126
 msgid "AutomateNexus CRM is the customer relationship manager this site is connected to. Adjust these suggestions to what you turned on."
 msgstr ""
 
-#: includes/class-plugin.php:126
+#: includes/class-plugin.php:127
 msgid "When you fill in a form, book a time or chat with us on this site, what you enter goes to our customer relationship manager, AutomateNexus CRM. When you buy from our store, or type your email address at checkout, your order or cart (your name, email address, phone number, billing address and what you bought) is sent to it too."
 msgstr ""
 
-#: includes/class-plugin.php:127
+#: includes/class-plugin.php:128
 msgid "To know which advertisement or campaign brought you here, this site keeps the address you first arrived at, the page you came from and any advertising click or campaign tags in a cookie named ancrm_visit for 90 days, and sends them with your form entry or order."
 msgstr ""
 
-#: includes/class-plugin.php:128
+#: includes/class-plugin.php:129
 msgid "If our Meta (Facebook) pixel is on, your browser loads it from connect.facebook.net and tells Meta which pages and products you viewed and what you bought; our customer relationship manager may also send your purchase to Meta."
 msgstr ""
 
 #. translators: %s: the address of AutomateNexus CRM's privacy policy.
-#: includes/class-plugin.php:130
+#: includes/class-plugin.php:131
 #, php-format
 msgid "AutomateNexus CRM's privacy policy: %s"
+msgstr ""
+
+#: includes/class-privacy.php:94
+msgid "Left carts (AutomateNexus CRM)"
+msgstr ""
+
+#: includes/class-privacy.php:98
+msgid "Email address"
+msgstr ""
+
+#: includes/class-privacy.php:102
+msgid "Name"
+msgstr ""
+
+#: includes/class-privacy.php:106
+msgid "Phone"
+msgstr ""
+
+#: includes/class-privacy.php:110
+msgid "Products"
+msgstr ""
+
+#: includes/class-privacy.php:114
+msgid "Total"
+msgstr ""
+
+#: includes/class-privacy.php:118
+msgid "Last changed"
+msgstr ""
+
+#: includes/class-privacy.php:135
+msgid "Sent to AutomateNexus CRM"
+msgstr ""
+
+#: includes/class-privacy.php:143
+msgid "Details"
+msgstr ""
+
+#: includes/class-privacy.php:147
+msgid "Status"
+msgstr ""
+
+#: includes/class-privacy.php:193
+msgid "What AutomateNexus CRM already has of this person stays in the CRM: erase them there too."
+msgstr ""
+
+#: includes/class-privacy.php:214
+msgid "Not sent: the order's personal data was erased."
 msgstr ""
 
 #: includes/class-sender.php:94
 msgid "This change could not be read back to be sent."
 msgstr ""
 
-#: includes/class-sender.php:183
+#: includes/class-sender.php:189
 msgid "The CRM did not say what it did with this change."
 msgstr ""
 

@@ -172,7 +172,9 @@ final class Embeds {
 	 */
 	public static function render( $kind, $ref, array $atts ) {
 		$ref = trim( $ref );
-		if ( ! Connection::is_connected() ) {
+		// The CRM's form and booking pages need no key: a site the CRM disconnected keeps showing
+		// them to visitors (their entries still reach the CRM) until someone here disconnects it.
+		if ( '' === Connection::key() ) {
 			return self::editor_hint( __( 'This shows once the site is connected to AutomateNexus CRM.', 'automatenexus-crm' ) );
 		}
 		if ( 'form' === $kind && ! preg_match( self::FORM_ID, $ref ) ) {
@@ -197,9 +199,15 @@ final class Embeds {
 		wp_enqueue_script( 'ancrm-embed' );
 
 		++self::$count;
-		$id    = 'ancrm-embed-' . self::$count;
+		$id = 'ancrm-embed-' . self::$count;
+		// Markup made for a page builder's editor or a part of a page filled in later (an AJAX or
+		// REST answer) may land where the embed script is not: the frame then has its address
+		// already (without the visit, which the script adds on a page it runs on).
+		$later = wp_doing_ajax() || ( defined( 'REST_REQUEST' ) && REST_REQUEST );
 		$frame = sprintf(
-			'<iframe class="ancrm-embed__frame" data-ancrm-src="%1$s" data-ax-visit title="%2$s" style="height:%3$dpx" loading="lazy" allow="payment; clipboard-write"></iframe><noscript><iframe class="ancrm-embed__frame" src="%1$s" title="%2$s" style="height:%3$dpx"></iframe></noscript>',
+			$later
+				? '<iframe class="ancrm-embed__frame" src="%1$s" title="%2$s" style="height:%3$dpx" loading="lazy" allow="payment; clipboard-write"></iframe>'
+				: '<iframe class="ancrm-embed__frame" data-ancrm-src="%1$s" data-ax-visit title="%2$s" style="height:%3$dpx" loading="lazy" allow="payment; clipboard-write"></iframe><noscript><iframe class="ancrm-embed__frame" src="%1$s" title="%2$s" style="height:%3$dpx"></iframe></noscript>',
 			esc_url( $src ),
 			esc_attr( $title ),
 			(int) $height

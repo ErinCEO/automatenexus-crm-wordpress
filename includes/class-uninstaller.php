@@ -82,6 +82,10 @@ final class Uninstaller {
 		if ( ! is_string( $key ) || ! preg_match( '/^ans_[0-9a-f]{48}$/', $key ) ) {
 			return;
 		}
+		if ( self::is_copy() ) {
+			// A copy of the connected site (a staging site) being cleaned up must not switch off the live site's key.
+			return;
+		}
 		wp_remote_post(
 			Endpoints::site_function(),
 			array(
@@ -96,6 +100,27 @@ final class Uninstaller {
 				'data_format' => 'body',
 			)
 		);
+	}
+
+	/**
+	 * Whether this site is at another address than the one it was connected at, and nobody said it
+	 * moved (Connection::is_copy(), which is not loaded here).
+	 *
+	 * @return bool
+	 */
+	private static function is_copy() {
+		$remote = get_option( 'ancrm_remote', array() );
+		$then   = is_array( $remote ) && isset( $remote['connection']['site_url'] ) ? (string) $remote['connection']['site_url'] : '';
+		$bare   = static function ( $url ) {
+			$host = strtolower( (string) wp_parse_url( (string) $url, PHP_URL_HOST ) );
+			return 0 === strpos( $host, 'www.' ) ? substr( $host, 4 ) : $host;
+		};
+		if ( '' === $bare( $then ) ) {
+			return false;
+		}
+		$now   = $bare( (string) get_option( 'home' ) );
+		$moved = (string) get_option( 'ancrm_moved_to', '' );
+		return $bare( $then ) !== $now && $moved !== $now;
 	}
 
 	/**

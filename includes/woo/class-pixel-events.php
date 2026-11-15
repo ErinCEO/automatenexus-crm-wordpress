@@ -126,7 +126,7 @@ final class Pixel_Events {
 	}
 
 	/**
-	 * The thank-you page's Purchase, once per order, when the CRM sends purchases.
+	 * The thank-you page's Purchase, once per paid order, when the CRM sends purchases.
 	 *
 	 * @return array|null
 	 */
@@ -142,12 +142,13 @@ final class Pixel_Events {
 		if ( ! $order instanceof \WC_Order || ! hash_equals( (string) $order->get_order_key(), (string) $key ) ) {
 			return null;
 		}
-		if ( $order->get_meta( self::META_SENT ) || $order->has_status( array( 'failed', 'cancelled' ) ) ) {
+		// Only a paid order is a purchase: a bank transfer or cash on delivery waiting to be paid is
+		// counted by the CRM's own send, with the same event ID, once it is paid.
+		if ( $order->get_meta( self::META_SENT ) || ! ( $order->is_paid() || $order->get_date_paid() ) ) {
 			return null;
 		}
 		Orders::ensure_event_id( $order );
-		$order->update_meta_data( self::META_SENT, time() );
-		$order->save_meta_data();
+		Orders::save_own_meta( $order, array( self::META_SENT => time() ) );
 
 		$ids      = array();
 		$contents = array();

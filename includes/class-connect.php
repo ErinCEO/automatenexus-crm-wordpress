@@ -24,7 +24,8 @@ defined( 'ABSPATH' ) || exit;
  */
 final class Connect {
 
-	const STATE_TTL = 600;
+	/** How long a Connect started here waits for the person to come back (time to sign up and pick a plan too). */
+	const STATE_TTL = HOUR_IN_SECONDS;
 
 	const VERIFIER_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
 
@@ -37,6 +38,9 @@ final class Connect {
 		add_action( 'admin_post_ancrm_connect', array( __CLASS__, 'start' ) );
 		add_action( 'admin_post_ancrm_paste_key', array( __CLASS__, 'paste_key' ) );
 		add_action( 'admin_post_ancrm_disconnect', array( __CLASS__, 'disconnect' ) );
+		add_action( 'admin_post_ancrm_site_moved', array( __CLASS__, 'site_moved' ) );
+		add_action( 'admin_post_ancrm_site_copy', array( __CLASS__, 'site_copy' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'copy_notice' ) );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_finish' ) );
 		add_filter( 'allowed_redirect_hosts', array( __CLASS__, 'allow_app_host' ) );
 	}
@@ -62,6 +66,18 @@ final class Connect {
 	 */
 	public static function return_url() {
 		return admin_url( 'admin.php?page=' . Admin::SLUG );
+	}
+
+	/**
+	 * This site's host and its admin's host when they differ (more than "www."): the CRM sends the
+	 * person back only to the site's own host, so such a site connects with a key.
+	 *
+	 * @return string[] The two hosts, or none.
+	 */
+	public static function split_hosts() {
+		$site  = Connection::bare_host( home_url() );
+		$admin = Connection::bare_host( self::return_url() );
+		return ( '' !== $site && '' !== $admin && $site !== $admin ) ? array( $site, $admin ) : array();
 	}
 
 	/**
@@ -283,7 +299,8 @@ final class Connect {
 	 * @return void
 	 */
 	public static function disconnect_now() {
-		if ( '' !== Connection::key() ) {
+		// A copy of the connected site (a staging site) must not switch off the live site's key.
+		if ( '' !== Connection::key() && ! Connection::is_copy() ) {
 			Api::call( 'disconnect' );
 		}
 		Queue::cancel_waiting( __( 'Not sent: the site was disconnected.', 'automatenexus-crm' ) );
@@ -295,6 +312,98 @@ final class Connect {
 		 * Fires when the site has been disconnected.
 		 */
 		do_action( 'ancrm_disconnected' );
+	}
+
+	/**
+	 * "Is this a copy?": this site's address is not the one it was connected at, so nothing is sent
+	 * until someone who can connect the site says which it is. Shown on every admin screen.
+	 *
+	 * @return void
+	 */
+	public static function copy_notice() {
+		if ( ! Connection::is_copy() || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$now  = Connection::bare_host( Connection::own_url() );
+		$then = Connection::bare_host( Connection::moved_from() );
+		echo '<div class="notice notice-warning ancrm-copy-notice"><p><strong>';
+		esc_html_e( 'AutomateNexus CRM has stopped sending to the CRM.', 'automatenexus-crm' );
+		echo '</strong> ';
+		echo esc_html(
+			sprintf(
+				/* translators: 1: this site's address now, 2: the address it was connected at. */
+				__( 'This site is at %1$s, but it was connected to the CRM at %2$s. If this is a copy of that site (a staging site), its orders and form entries must not go to the live site\'s connection.', 'automatenexus-crm' ),
+				$now,
+				$then
+			)
+		);
+		echo '</p><p>';
+		foreach ( array(
+			'ancrm_site_moved' => array(
+				/* translators: %s: this site's address now. */
+				sprintf( __( 'The site moved to %s', 'automatenexus-crm' ), $now ),
+				'button button-primary',
+			),
+			'ancrm_site_copy'  => array(
+				__( 'This is a copy: disconnect only this copy', 'automatenexus-crm' ),
+				'button',
+			),
+		) as $action => $button ) {
+			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" style="display:inline-block;margin-right:8px">';
+			echo '<input type="hidden" name="action" value="' . esc_attr( $action ) . '">';
+			wp_nonce_field( $action );
+			echo '<button type="submit" class="' . esc_attr( $button[1] ) . '">' . esc_html( $button[0] ) . '</button>';
+			echo '</form>';
+		}
+		echo '</p></div>';
+	}
+
+	/**
+	 * "The site moved": the CRM takes the new address and what waited is sent.
+	 *
+	 * @return void
+	 */
+	public static function site_moved() {
+		Admin::check( 'ancrm_site_moved' );
+		if ( Connection::is_copy() ) {
+			Connection::confirm_moved();
+			$response = Connection::refresh( true );
+			Queue::extend_deadlines();
+			Scheduler::ensure_recurring();
+			Scheduler::send_at( time() );
+			if ( $response && ! $response->ok() ) {
+				Admin::flash( 'warning', $response->message );
+				self::back();
+			}
+		}
+		Admin::flash(
+			'success',
+			sprintf(
+				/* translators: %s: this site's address. */
+				__( 'The CRM now knows this site as %s, and sending carries on.', 'automatenexus-crm' ),
+				Connection::bare_host( Connection::own_url() )
+			)
+		);
+		self::back();
+	}
+
+	/**
+	 * "This is a copy": only this copy lets go of the key; the live site stays connected.
+	 *
+	 * @return void
+	 */
+	public static function site_copy() {
+		Admin::check( 'ancrm_site_copy' );
+		if ( Connection::is_copy() ) {
+			Queue::cancel_waiting( __( 'Not sent: this site is a copy of the connected site.', 'automatenexus-crm' ) );
+			Scheduler::unschedule_sending();
+			Connection::forget();
+			delete_option( Connection::LAST_OPTION );
+			/** This action is documented in includes/class-connect.php */
+			do_action( 'ancrm_disconnected' );
+		}
+		Admin::flash( 'info', __( 'This copy is no longer connected, and the live site\'s connection is untouched. Connect this copy on its own if it should send to the CRM.', 'automatenexus-crm' ) );
+		self::back();
 	}
 
 	/**

@@ -399,8 +399,7 @@ final class Carts {
 			)
 		);
 		if ( ! $order->get_meta( Orders::META_CART_KEY ) ) {
-			$order->update_meta_data( Orders::META_CART_KEY, $row->cart_key );
-			$order->save_meta_data();
+			Orders::save_own_meta( $order, array( Orders::META_CART_KEY => $row->cart_key ) );
 		}
 		self::next_cart();
 		Scheduler::single_at( Scheduler::CART_CHECK, time() + self::minutes() * MINUTE_IN_SECONDS, array( (int) $row->id ) );
@@ -621,7 +620,9 @@ final class Carts {
 	 * @return string
 	 */
 	public static function recovery_url( $key ) {
-		return add_query_arg( self::QUERY_ARG, $key, home_url( '/' ) );
+		// The checkout page, which page caches never keep (a cached home page would never put the cart back).
+		$base = function_exists( 'wc_get_checkout_url' ) ? wc_get_checkout_url() : '';
+		return add_query_arg( self::QUERY_ARG, $key, '' !== $base ? $base : home_url( '/' ) );
 	}
 
 	/**
@@ -666,7 +667,9 @@ final class Carts {
 				'phone'      => $row->phone,
 			)
 		);
-		if ( WC()->customer ) {
+		// Someone signed in (the shop's owner trying the link) keeps their own account as it is.
+		$own = ! is_user_logged_in() || 0 === strcasecmp( (string) wp_get_current_user()->user_email, (string) $row->email );
+		if ( WC()->customer && $own ) {
 			if ( ! WC()->customer->get_billing_email() ) {
 				WC()->customer->set_billing_email( $row->email );
 			}
@@ -693,9 +696,12 @@ final class Carts {
 		self::$dirty = false;
 
 		// Anything else the link carried (the CRM's utm tags) goes on to checkout.
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- as above.
-		$rest = array_diff_key( map_deep( wp_unslash( $_GET ), 'sanitize_text_field' ), array( self::QUERY_ARG => true ) );
-		wp_safe_redirect( add_query_arg( array_map( 'rawurlencode', $rest ), wc_get_checkout_url() ) );
+		$rest = array_filter(
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- as above.
+			array_diff_key( map_deep( wp_unslash( $_GET ), 'sanitize_text_field' ), array( self::QUERY_ARG => true ) ),
+			'is_scalar'
+		);
+		wp_safe_redirect( add_query_arg( array_map( 'rawurlencode', array_map( 'strval', $rest ) ), wc_get_checkout_url() ) );
 		exit;
 	}
 

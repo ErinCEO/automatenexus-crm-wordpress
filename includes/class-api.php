@@ -19,7 +19,24 @@ final class Api {
 	/** What a screen reads (not the sync): after no answer, these wait a minute before asking again. */
 	const READS = array( 'hello', 'forms', 'booking_pages', 'tags' );
 
+	/** What a copy of the connected site may still ask (it changes nothing in the CRM). */
+	const COPY_MAY = array( 'forms', 'booking_pages', 'tags' );
+
 	const UNREACHABLE = 'ancrm_crm_unreachable';
+
+	/**
+	 * Why a copy of the connected site sends nothing.
+	 *
+	 * @return string
+	 */
+	public static function copy_message() {
+		return sprintf(
+			/* translators: 1: this site's address now, 2: the address it was connected at. */
+			__( 'Nothing is sent: this site is at %1$s, but it was connected at %2$s. Say whether the site moved or is a copy.', 'automatenexus-crm' ),
+			Connection::bare_host( Connection::own_url() ),
+			Connection::bare_host( Connection::moved_from() )
+		);
+	}
 
 	/**
 	 * Calls one action.
@@ -41,6 +58,12 @@ final class Api {
 			if ( '' === $key ) {
 				return new Api_Response( 401, array(), 'key_invalid', __( 'This site is not connected to AutomateNexus CRM.', 'automatenexus-crm' ) );
 			}
+		}
+
+		// A copy of the connected site (a staging site) reads the forms and booking pages for its
+		// editor, and sends nothing until the owner says whether the site moved or is a copy.
+		if ( ! $own_key && Connection::is_copy() && ! in_array( $action, self::COPY_MAY, true ) ) {
+			return new Api_Response( 409, array(), 'site_copy', self::copy_message() );
 		}
 
 		if ( in_array( $action, self::READS, true ) && ! $own_key ) {
