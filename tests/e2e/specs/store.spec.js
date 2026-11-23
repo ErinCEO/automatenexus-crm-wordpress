@@ -95,6 +95,7 @@ test.beforeAll( async ( { browser, request } ) => {
 	const admin = await browser.newPage();
 	await connect( admin );
 	await admin.close();
+	await request.post( '/wp-json/ancrm-e2e/v1/tools-on' );
 } );
 
 test( 'an order through the store checkout reaches the CRM with its visit and the pixel uses its event ID', async ( {
@@ -367,4 +368,35 @@ test( 'an email typed at the block checkout is enough to follow the cart', async
 				e.data.status === 'abandoned'
 		)
 	).toBe( true );
+} );
+
+test( 'add to cart reaches the pixel through a pull only this visitor can make', async ( {
+	browser,
+} ) => {
+	const context = await browser.newContext( guest );
+	const page = await context.newPage();
+	await quietMeta( page );
+
+	// A forged pull is refused while the event is still waiting.
+	await page.route( /wc-ajax=ancrm_pixel_events/, async ( route ) => {
+		const forged = await route.fetch( { postData: 'token=forged' } );
+		expect( forged.status() ).toBe( 403 );
+		await route.continue();
+	} );
+
+	await addPeonyBox( page );
+	await page.waitForLoadState( 'load' );
+	const readAdd = () =>
+		page.evaluate( () =>
+			( window.fbq && window.fbq.queue
+				? Array.from( window.fbq.queue ).map( ( args ) =>
+						Array.from( args )
+					)
+				: []
+			).some(
+				( args ) => args[ 0 ] === 'track' && args[ 1 ] === 'AddToCart'
+			)
+		);
+	await expect.poll( readAdd ).toBe( true );
+	await context.close();
 } );

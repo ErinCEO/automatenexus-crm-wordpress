@@ -290,6 +290,7 @@ final class OrdersTest extends Test_Case {
 	}
 
 	public function test_the_checkout_stamp_keeps_the_visit_and_metas_cookies() {
+		Settings::save_tools( array_merge( Settings::tools(), array( 'capture' => true ) ) );
 		$_COOKIE['ancrm_visit'] = wp_json_encode(
 			array(
 				'landing_page'  => 'https://shop.test/peonies/?utm_source=facebook&fbclid=IwAR123',

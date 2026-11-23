@@ -74,6 +74,19 @@ final class CartsTest extends Test_Case {
 		$wpdb->update( Installer::carts_table(), array( 'updated_at' => gmdate( 'Y-m-d H:i:s', time() - $minutes * MINUTE_IN_SECONDS ) ), array( 'id' => $id ) );
 	}
 
+	public function test_a_cart_key_does_not_come_from_wordpress_salts() {
+		$key  = Carts::session_cart_key();
+		$salt = static function () {
+			return 'a-new-salt';
+		};
+		add_filter( 'salt', $salt );
+		$same = Carts::session_cart_key();
+		remove_filter( 'salt', $salt );
+		$this->assertMatchesRegularExpression( Carts::KEY_PATTERN, $key );
+		$this->assertSame( $key, $same );
+		$this->assertMatchesRegularExpression( '/^[a-f0-9]{64}$/', get_option( Carts::SECRET_OPTION ) );
+	}
+
 	public function test_a_cart_is_followed_only_once_an_email_is_typed() {
 		Carts::flush();
 		$this->assertSame( array(), $this->carts_rows() );

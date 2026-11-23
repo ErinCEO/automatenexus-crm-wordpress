@@ -69,17 +69,22 @@
 	}
 
 	function pull() {
-		if (
-			! config.pull ||
-			document.cookie.indexOf(
-				( config.pullCookie || 'ancrm_px' ) + '=1'
-			) === -1 ||
-			! window.fetch
-		) {
+		const found = document.cookie.match(
+			new RegExp(
+				'(?:^|; )' +
+					( config.pullCookie || 'ancrm_px' ) +
+					'=([a-f0-9]{32})'
+			)
+		);
+		if ( ! config.pull || ! found || ! window.fetch ) {
 			return;
 		}
 		window
-			.fetch( config.pull, { credentials: 'same-origin' } )
+			.fetch( config.pull, {
+				method: 'POST',
+				credentials: 'same-origin',
+				body: new URLSearchParams( { token: found[ 1 ] } ),
+			} )
 			.then( function ( response ) {
 				return response.ok ? response.json() : { events: [] };
 			} )

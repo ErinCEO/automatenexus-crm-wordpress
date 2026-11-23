@@ -24,6 +24,7 @@ final class SiteTest extends Test_Case {
 	public function set_up() {
 		parent::set_up();
 		$this->connect();
+		Settings::save_tools( array_merge( Settings::tools(), array( 'pixel' => true, 'capture' => true ) ) );
 	}
 
 	public function test_a_form_shortcode_frames_the_crms_form_for_the_visit_pass() {
@@ -165,6 +166,16 @@ final class SiteTest extends Test_Case {
 		Pixel::enqueue();
 		$this->assertTrue( wp_script_is( 'ancrm-pixel', 'enqueued' ) );
 		$this->assertStringContainsString( '"id":"440211223344551187"', wp_scripts()->get_inline_script_data( 'ancrm-pixel', 'before' ) );
+	}
+
+	public function test_the_pixel_and_visit_capture_are_off_until_the_owner_turns_them_on() {
+		delete_option( Settings::TOOLS_OPTION );
+		$tools = Settings::tools();
+		$this->assertFalse( $tools['pixel'] );
+		$this->assertFalse( $tools['capture'] );
+		$this->assertFalse( Pixel::active() );
+		Pixel::enqueue();
+		$this->assertFalse( wp_script_is( 'ancrm-pixel', 'enqueued' ) );
 	}
 
 	public function tear_down() {

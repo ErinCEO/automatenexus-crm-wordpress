@@ -37,6 +37,7 @@ final class Carts {
 	const SESSION_CONTACT = 'ancrm_contact';
 	const QUERY_ARG       = 'ancrm_cart';
 	const KEY_PATTERN     = '/^[a-f0-9]{32}$/';
+	const SECRET_OPTION   = 'ancrm_cart_secret';
 
 	/** How long a cart row is kept. */
 	const KEEP_DAYS = 60;
@@ -726,7 +727,22 @@ final class Carts {
 			return '';
 		}
 		$round = (int) WC()->session->get( self::SESSION_ROUND, 0 );
-		return substr( hash_hmac( 'sha256', $customer . '|' . $round, wp_salt( 'auth' ) ), 0, 32 );
+		return substr( hash_hmac( 'sha256', $customer . '|' . $round, self::key_secret() ), 0, 32 );
+	}
+
+	/**
+	 * The random secret cart keys are made with. It is this plugin's own and never leaves the site.
+	 *
+	 * @return string
+	 */
+	private static function key_secret() {
+		$secret = get_option( self::SECRET_OPTION, '' );
+		if ( ! is_string( $secret ) || ! preg_match( '/^[a-f0-9]{64}$/', $secret ) ) {
+			// add_option() keeps the first of two requests that arrive together; both then read that one.
+			add_option( self::SECRET_OPTION, bin2hex( random_bytes( 32 ) ), '', false );
+			$secret = (string) get_option( self::SECRET_OPTION, '' );
+		}
+		return $secret;
 	}
 
 	/**

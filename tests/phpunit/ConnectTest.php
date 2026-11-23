@@ -285,6 +285,28 @@ final class ConnectTest extends Test_Case {
 		Connect::start();
 	}
 
+	public function test_after_the_crm_revokes_the_key_another_account_gets_nothing_that_waited() {
+		$this->connect();
+		$id = Queue::add(
+			array(
+				'id'      => 'customer:7:1',
+				'type'    => 'customer.upserted',
+				'payload' => array( 'email' => 'jo@example.com' ),
+			),
+			array(
+				'object_key' => 'customer:7',
+				'label'      => 'customer_synced',
+			)
+		);
+		Connection::set_state( 'disconnected' );
+
+		$other                    = Connection::connection();
+		$other['organization_id'] = '99999999-9999-4999-8999-999999999999';
+		Connect::connected( str_replace( 'a', 'b', Connection::key() ), $other, array( 'connection' => $other ) );
+
+		$this->assertSame( 'cancelled', Queue::find( $id )->status );
+	}
+
 	public function tear_down() {
 		$_GET     = array();
 		$_POST    = array();

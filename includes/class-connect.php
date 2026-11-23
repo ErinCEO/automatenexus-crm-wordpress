@@ -249,7 +249,9 @@ final class Connect {
 	 * @return void
 	 */
 	public static function connected( $key, array $connection, $hello = null ) {
-		$last = Connection::last();
+		// The site may still hold a connection the CRM revoked: that is the account its waiting rows belong to.
+		$before   = Connection::connection();
+		$previous = ! empty( $before['organization_id'] ) ? (string) $before['organization_id'] : Connection::last()['organization_id'];
 		Connection::save_key( $key, $connection );
 		delete_option( Installer::NOTICE_OPTION );
 
@@ -263,7 +265,7 @@ final class Connect {
 
 		// What waited from an earlier connection goes on only to the same account.
 		$now = Connection::connection();
-		if ( '' !== $last['organization_id'] && isset( $now['organization_id'] ) && $now['organization_id'] !== $last['organization_id'] ) {
+		if ( '' !== $previous && ( empty( $now['organization_id'] ) || (string) $now['organization_id'] !== $previous ) ) {
 			Queue::cancel_waiting( __( 'Not sent: the site was connected to another account.', 'automatenexus-crm' ) );
 		} else {
 			Queue::extend_deadlines();

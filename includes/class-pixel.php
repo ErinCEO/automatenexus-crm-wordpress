@@ -34,7 +34,10 @@ final class Pixel {
 	);
 
 	const SESSION_KEY = 'ancrm_pixel_events';
-	const PULL_COOKIE = 'ancrm_px';
+
+	/** The session's token for the browser's pull (a page cache cannot hold a nonce for a visitor). */
+	const SESSION_TOKEN = 'ancrm_pixel_token';
+	const PULL_COOKIE   = 'ancrm_px';
 
 	/**
 	 * Hooks the pixel.
@@ -188,8 +191,13 @@ final class Pixel {
 		$events   = (array) WC()->session->get( self::SESSION_KEY, array() );
 		$events[] = $event;
 		WC()->session->set( self::SESSION_KEY, array_slice( $events, -10 ) );
+		$token = (string) WC()->session->get( self::SESSION_TOKEN, '' );
+		if ( '' === $token ) {
+			$token = bin2hex( random_bytes( 16 ) );
+			WC()->session->set( self::SESSION_TOKEN, $token );
+		}
 		if ( ! headers_sent() ) {
-			setcookie( self::PULL_COOKIE, '1', 0, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), false );
+			setcookie( self::PULL_COOKIE, $token, 0, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), false );
 		}
 	}
 
@@ -199,6 +207,13 @@ final class Pixel {
 	 * @return void
 	 */
 	public static function pull_events() {
+		nocache_headers();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- this token is the request's check: it is compared with the visitor's session below.
+		$token = isset( $_POST['token'] ) ? sanitize_key( wp_unslash( $_POST['token'] ) ) : '';
+		$kept  = function_exists( 'WC' ) && WC()->session ? (string) WC()->session->get( self::SESSION_TOKEN, '' ) : '';
+		if ( ! self::active() || '' === $kept || ! hash_equals( $kept, $token ) ) {
+			wp_send_json( array( 'events' => array() ), 403 );
+		}
 		$events = array();
 		if ( function_exists( 'WC' ) && WC()->session ) {
 			$events = (array) WC()->session->get( self::SESSION_KEY, array() );
@@ -207,7 +222,6 @@ final class Pixel {
 		if ( ! headers_sent() ) {
 			setcookie( self::PULL_COOKIE, '', time() - YEAR_IN_SECONDS, COOKIEPATH ? COOKIEPATH : '/', COOKIE_DOMAIN, is_ssl(), false );
 		}
-		nocache_headers();
 		wp_send_json( array( 'events' => array_values( $events ) ) );
 	}
 

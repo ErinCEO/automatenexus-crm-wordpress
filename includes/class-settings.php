@@ -56,8 +56,8 @@ final class Settings {
 			'chat'       => false,
 			'chat_where' => 'all',
 			'chat_pages' => array(),
-			'pixel'      => true,
-			'capture'    => true,
+			'pixel'      => false,
+			'capture'    => false,
 			'forms_off'  => array(),
 		);
 	}

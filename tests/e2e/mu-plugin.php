@@ -53,6 +53,15 @@ add_action(
 			}
 		);
 
+		// The site's owner turns on the pixel and visit capture.
+		$route(
+			'/tools-on',
+			static function () {
+				\AutomateNexus\CRM\Settings::save_tools( array_merge( \AutomateNexus\CRM\Settings::tools(), array( 'pixel' => true, 'capture' => true ) ) );
+				return rest_ensure_response( array( 'ok' => true ) );
+			}
+		);
+
 		// Back to a site that was never connected.
 		$route(
 			'/reset',

@@ -21,8 +21,8 @@ Agencies and studios can connect each client's site to that client's own account
 * **CRM forms**: the "CRM form" block or the `[automatenexus_form]` shortcode shows any published form of the workspace, on the page or behind a button. The page editor shows the real form as visitors will see it, and the form grows to fit, with no scrollbar of its own. Entries go straight into the CRM.
 * **Booking pages**: the "Booking page" block or `[automatenexus_booking]` shows a booking page, on the page or behind a button.
 * **Site chat**: show the CRM's site chat on every page or on chosen pages. Replies arrive in the CRM.
-* **Meta pixel**: when the workspace has Meta connected and the site has no pixel of its own, the plugin adds it, with page views, product views, add to cart, checkout and purchase. It asks your cookie plugin first through the WordPress Consent API (Complianz, CookieYes, Cookiebot and others speak it): no answer, no pixel.
-* **Ad and visit capture**: the ad click and campaign tags a visitor arrived with are remembered for 90 days and sent with their order, cart or form entry, so the sale or lead is credited to the ad in the CRM.
+* **Meta pixel**: when the workspace has Meta connected and the site has no pixel of its own, and you turn it on in Site tools, the plugin adds it, with page views, product views, add to cart, checkout and purchase. It is off until you turn it on. With a cookie plugin that speaks the WordPress Consent API (Complianz, CookieYes, Cookiebot and others), it waits for each visitor's yes to marketing cookies. Without a cookie plugin there is nobody to ask, so once you turn it on it loads for visitors (except visitors in Europe, if "ask visitors in Europe first" is on in the CRM); getting any consent your visitors' laws require is then up to you.
+* **Ad and visit capture** (off until you turn it on in Site tools): the ad click and campaign tags a visitor arrived with are remembered for 90 days and sent with their order, cart or form entry, so the sale or lead is credited to the ad in the CRM.
 * **Your other form plugins**: entries of Contact Form 7, WPForms, Gravity Forms, Elementor Pro forms and Fluent Forms go to the CRM as leads. Choose which forms; name, email, phone, company and message are matched by type, and everything else is kept with the entry.
 
 = WooCommerce in the CRM =
@@ -60,7 +60,7 @@ The service this plugin is for. It is provided by AutomateNexus: [Terms of servi
 
 = Meta pixel (connect.facebook.net) =
 
-When "Meta pixel" is on in Site tools (it is unless you turn it off), the workspace has Meta connected in the CRM, and no other Meta plugin is on the site. With no cookie plugin and "ask visitors in Europe first" on in the CRM, not for visitors in Europe. Visitors' browsers load Meta's pixel from connect.facebook.net and send Meta the pages and products viewed, products added to the cart, checkout started and purchases (with their value, currency, product IDs and an event ID). With a cookie plugin that speaks the WordPress Consent API, only after the visitor allows marketing cookies. Meta's [Business Tools Terms](https://www.facebook.com/legal/terms/businesstools) and [Privacy Policy](https://www.facebook.com/privacy/policy/).
+Only after you turn on "Meta pixel" in Site tools (it is off by default), and when the workspace has Meta connected in the CRM and no other Meta plugin is on the site. With no cookie plugin it loads for visitors, except visitors in Europe when "ask visitors in Europe first" is on in the CRM. Visitors' browsers load Meta's pixel from connect.facebook.net and send Meta the pages and products viewed, products added to the cart, checkout started and purchases (with their value, currency, product IDs and an event ID). With a cookie plugin that speaks the WordPress Consent API, only after the visitor allows marketing cookies. Meta's [Business Tools Terms](https://www.facebook.com/legal/terms/businesstools) and [Privacy Policy](https://www.facebook.com/privacy/policy/).
 
 == Installation ==
 
@@ -95,7 +95,7 @@ No. The pixel's purchase in the browser and the CRM's from its server carry the 
 
 = Does it respect cookie consent? =
 
-Yes. With a cookie plugin that speaks the WordPress Consent API, the pixel and the visit cookie wait for the visitor's yes to marketing cookies.
+Yes. The Meta pixel and ad and visit capture are off until you turn them on in Site tools. With a cookie plugin that speaks the WordPress Consent API, they then wait for the visitor's yes to marketing cookies. Without a cookie plugin, nothing asks your visitors, so add one if the law where they live requires consent.
 
 = I made a staging copy of my site. Will it send its test orders to the CRM? =
 
