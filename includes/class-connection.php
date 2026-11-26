@@ -162,14 +162,7 @@ final class Connection {
 	public static function forget() {
 		$connection = self::connection();
 		if ( ! empty( $connection['organization_id'] ) ) {
-			update_option(
-				self::LAST_OPTION,
-				array(
-					'organization_id' => (string) $connection['organization_id'],
-					'workspace_id'    => isset( $connection['workspace_id'] ) ? (string) $connection['workspace_id'] : '',
-				),
-				false
-			);
+			update_option( self::LAST_OPTION, self::place( $connection ), false );
 		}
 		delete_option( self::KEY_OPTION );
 		delete_option( self::REMOTE_OPTION );
@@ -407,6 +400,32 @@ final class Connection {
 			'plugin_version' => ANCRM_VERSION,
 			'woo_version'    => defined( 'WC_VERSION' ) ? WC_VERSION : null,
 		);
+	}
+
+	/**
+	 * Where a connection sends: its organization and workspace.
+	 *
+	 * @param array $connection A Connection.
+	 * @return array{organization_id:string,workspace_id:string}
+	 */
+	public static function place( array $connection ) {
+		return array(
+			'organization_id' => isset( $connection['organization_id'] ) && is_scalar( $connection['organization_id'] ) ? (string) $connection['organization_id'] : '',
+			'workspace_id'    => isset( $connection['workspace_id'] ) && is_scalar( $connection['workspace_id'] ) ? (string) $connection['workspace_id'] : '',
+		);
+	}
+
+	/**
+	 * Whether two connections send to the same workspace of the same organization.
+	 *
+	 * @param array $a A Connection (or a place).
+	 * @param array $b Another.
+	 * @return bool
+	 */
+	public static function same_place( array $a, array $b ) {
+		$a = self::place( $a );
+		$b = self::place( $b );
+		return '' !== $a['organization_id'] && $a['organization_id'] === $b['organization_id'] && $a['workspace_id'] === $b['workspace_id'];
 	}
 
 	/**

@@ -336,7 +336,7 @@ final class Queue {
 	}
 
 	/**
-	 * Waiting changes are dropped (the site was disconnected, or connected to another account).
+	 * Waiting changes are dropped (the site was disconnected, or connected to another account or workspace).
 	 *
 	 * @param string $message Why.
 	 * @return void

@@ -307,6 +307,55 @@ final class ConnectTest extends Test_Case {
 		$this->assertSame( 'cancelled', Queue::find( $id )->status );
 	}
 
+	/**
+	 * A change waiting to be sent, then the CRM revokes the site's key.
+	 *
+	 * @return int The waiting row.
+	 */
+	private function waiting_then_revoked() {
+		$this->connect();
+		$id = Queue::add(
+			array(
+				'id'      => 'customer:7:1',
+				'type'    => 'customer.upserted',
+				'payload' => array( 'email' => 'jo@example.com' ),
+			),
+			array(
+				'object_key' => 'customer:7',
+				'label'      => 'customer_synced',
+			)
+		);
+		Connection::set_state( 'disconnected' );
+		return $id;
+	}
+
+	public function test_after_the_crm_revokes_the_key_another_workspace_of_the_account_gets_nothing_that_waited() {
+		$id = $this->waiting_then_revoked();
+
+		$other                 = Connection::connection();
+		$other['workspace_id'] = '88888888-8888-4888-8888-888888888888';
+		Connect::connected( str_replace( 'a', 'b', Connection::key() ), $other, array( 'connection' => $other ) );
+
+		$this->assertSame( 'cancelled', Queue::find( $id )->status );
+	}
+
+	public function test_after_the_crm_revokes_the_key_the_same_workspace_gets_what_waited() {
+		$id = $this->waiting_then_revoked();
+
+		$same = Connection::connection();
+		Connect::connected( str_replace( 'a', 'b', Connection::key() ), $same, array( 'connection' => $same ) );
+
+		$this->assertSame( 'queued', Queue::find( $id )->status );
+	}
+
+	public function test_a_place_is_its_organization_and_workspace() {
+		$here = Stub_CRM::connection();
+		$this->assertTrue( Connection::same_place( $here, $here ) );
+		$this->assertFalse( Connection::same_place( $here, array_merge( $here, array( 'workspace_id' => '' ) ) ) );
+		$this->assertFalse( Connection::same_place( $here, array_merge( $here, array( 'organization_id' => '99999999-9999-4999-8999-999999999999' ) ) ) );
+		$this->assertFalse( Connection::same_place( array(), array() ), 'No organization is nowhere.' );
+	}
+
 	public function tear_down() {
 		$_GET     = array();
 		$_POST    = array();

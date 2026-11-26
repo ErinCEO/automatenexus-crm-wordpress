@@ -14,6 +14,8 @@
 	const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 	const FIELDS = /^billing_(email|first_name|last_name|phone)$/;
 	let sent = '';
+	// One at a time, so what was typed last always arrives last.
+	let busy = false;
 
 	function value( name ) {
 		const field = document.querySelector( '[name="' + name + '"]' );
@@ -30,10 +32,11 @@
 			value( 'billing_last_name' ),
 			value( 'billing_phone' ),
 		].join( '\n' );
-		if ( ! EMAIL.test( email ) || what === sent ) {
+		if ( ! EMAIL.test( email ) || what === sent || busy ) {
 			return;
 		}
 		sent = what;
+		busy = true;
 		const body = new URLSearchParams();
 		body.set( 'nonce', config.nonce );
 		body.set( 'email', email );
@@ -49,9 +52,17 @@
 				},
 				body: body.toString(),
 			} )
-			.catch( function () {
-				sent = '';
-			} );
+			.then(
+				function () {
+					busy = false;
+					// Typed while this one was on its way: that goes now.
+					send();
+				},
+				function () {
+					busy = false;
+					sent = '';
+				}
+			);
 	}
 
 	document.addEventListener(

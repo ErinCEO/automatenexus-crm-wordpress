@@ -1,8 +1,8 @@
 <?php
 /**
  * Abandoned carts: followed once an email is typed, left after the store's
- * minutes, recovered when that shopper pays, never sent while open, and put
- * back by their link.
+ * minutes, recovered when that shopper pays, never sent while open, and offered
+ * by their link: put back only by the shopper's own press of its button.
  *
  * @package AutomateNexus\CRM\Tests
  */
@@ -48,8 +48,44 @@ final class CartsTest extends Test_Case {
 		if ( WC()->cart ) {
 			WC()->cart->empty_cart();
 		}
-		$_GET = array();
+		$_GET  = array();
+		$_POST = array();
+		remove_filter( 'woocommerce_set_cookie_enabled', '__return_false' );
 		parent::tear_down();
+	}
+
+	/**
+	 * This visitor's browser: its WooCommerce session, with its cookie.
+	 *
+	 * @param string $customer_id The session's customer ID.
+	 * @return void
+	 */
+	private function as_browser( $customer_id ) {
+		add_filter( 'woocommerce_set_cookie_enabled', '__return_false' );
+		$property = new \ReflectionProperty( WC()->session, '_customer_id' );
+		$property->setAccessible( true );
+		$property->setValue( WC()->session, $customer_id );
+		WC()->session->set_customer_session_cookie( true );
+	}
+
+	/**
+	 * A cart left and sent, and its link opened later in another browser, not signed in.
+	 *
+	 * @return array{0:int,1:string} The cart's row and key.
+	 */
+	private function left_and_opened_elsewhere() {
+		$id  = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '' );
+		$key = $this->cart( $id )->cart_key;
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+		wp_set_current_user( 0 );
+		$this->as_browser( str_repeat( 'b', 32 ) );
+		WC()->cart->empty_cart();
+		WC()->session->set( Carts::SESSION_KEY, '' );
+		// A browser of its own: none of the details an earlier test kept in the session.
+		WC()->session->set( 'customer', null );
+		WC()->customer = new \WC_Customer( 0, true );
+		return array( $id, $key );
 	}
 
 	/**
@@ -175,7 +211,7 @@ final class CartsTest extends Test_Case {
 			),
 			$data['items']
 		);
-		$this->assertSame( add_query_arg( 'ancrm_cart', $row->cart_key, wc_get_checkout_url() ), $data['recovery_url'] );
+		$this->assertSame( add_query_arg( 'ancrm_cart', $row->cart_key, wc_get_page_id( 'cart' ) > 0 ? wc_get_cart_url() : wc_get_checkout_url() ), $data['recovery_url'] );
 		$this->assertNull( $data['order_id'] );
 		$this->assertSame( array( 'landing_page', 'referrer', 'first_seen_at', 'utm', 'click_ids' ), array_keys( $data['visit'] ) );
 		$this->assertSame( 'cart_left', $this->queue_rows()[0]->label );
@@ -311,21 +347,55 @@ final class CartsTest extends Test_Case {
 		$this->assertSame( 'Sam', $rows[0]->first_name );
 	}
 
-	public function test_the_link_puts_the_cart_back_and_goes_to_checkout() {
-		$id  = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '' );
-		$key = $this->cart( $id )->cart_key;
-		$this->idle( $id, 61 );
-		Carts::check( $id );
-		WC()->cart->empty_cart();
-		WC()->session->set( Carts::SESSION_KEY, '' );
-		// The shopper, in another browser, not signed in.
-		wp_set_current_user( 0 );
-		WC()->customer = new \WC_Customer( 0, true );
+	public function test_opening_a_carts_link_changes_nothing_and_offers_the_cart() {
+		list( $id, $key ) = $this->left_and_opened_elsewhere();
+		$other            = new \WC_Product_Simple();
+		$other->set_name( 'Rose stem' );
+		$other->set_regular_price( '4.00' );
+		$other->save();
+		WC()->cart->add_to_cart( $other->get_id(), 1 );
+
+		$_GET = array(
+			'ancrm_cart' => $key,
+			'utm_source' => 'crm',
+		);
+		Carts::maybe_restore();
+
+		$lines = array_values( WC()->cart->get_cart() );
+		$this->assertCount( 1, $lines, 'Opening the link alone does not touch the cart.' );
+		$this->assertSame( $other->get_id(), $lines[0]['product_id'] );
+		$this->assertSame( '', (string) WC()->customer->get_billing_email() );
+		$this->assertSame( '', (string) WC()->session->get( Carts::SESSION_KEY, '' ) );
+		$this->assertSame( 'abandoned', $this->cart( $id )->status );
+
+		ob_start();
+		do_action( 'woocommerce_before_cart' );
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( 'class="woocommerce-info ancrm-saved-cart"', $html, 'Above the classic cart.' );
+		ob_start();
+		do_action( 'woocommerce_cart_is_empty' );
+		$this->assertStringNotContainsString( 'ancrm-saved-cart', (string) ob_get_clean(), 'Shown once.' );
+		$this->assertStringContainsString( 'wc-block-components-notice-banner', Carts::offer_html( $this->cart( $id ), 'block' ) );
+		$this->assertStringContainsString( 'Put my cart back', $html );
+		$this->assertStringContainsString( 'Tulip bunch', $html );
+		$this->assertStringContainsString( 'It takes the place of what is in your cart now.', $html );
+		$this->assertSame( 1, preg_match( '/name="ancrm_restore_nonce" value="([0-9a-f]{10})"/', $html, $nonce ) );
+		$this->assertSame( 1, wp_verify_nonce( $nonce[1], Carts::RESTORE_ACTION . $key ) );
+		$this->assertSame( 1, preg_match( '/<form method="post" action="([^"]+)"/', $html, $action ) );
+		$this->assertStringContainsString( 'utm_source=crm', html_entity_decode( $action[1] ) );
+		$this->assertStringNotContainsString( 'ancrm_cart=', $action[1] );
+	}
+
+	public function test_the_button_puts_the_cart_back_and_goes_to_checkout() {
+		list( $id, $key ) = $this->left_and_opened_elsewhere();
 
 		$_GET     = array(
-			'ancrm_cart'   => $key,
 			'utm_source'   => 'crm',
 			'utm_campaign' => 'left-cart',
+		);
+		$_POST    = array(
+			Carts::RESTORE_FIELD => $key,
+			Carts::NONCE_FIELD   => wp_create_nonce( Carts::RESTORE_ACTION . $key ),
 		);
 		$location = $this->redirect_of( array( Carts::class, 'maybe_restore' ) );
 
@@ -340,6 +410,65 @@ final class CartsTest extends Test_Case {
 		$this->assertSame( 'jo@example.com', WC()->customer->get_billing_email() );
 		$this->assertSame( 'open', $this->cart( $id )->status );
 		$this->assertNotNull( $this->cart( $id )->abandoned_at, 'Bought now, it is recovered.' );
+	}
+
+	public function test_a_button_made_in_another_browser_changes_nothing() {
+		list( $id, $key ) = $this->left_and_opened_elsewhere();
+		// Someone else's own page, with their own nonce, sent on to this shopper.
+		$theirs = wp_create_nonce( Carts::RESTORE_ACTION . $key );
+		$this->as_browser( str_repeat( 'c', 32 ) );
+
+		$_POST    = array(
+			Carts::RESTORE_FIELD => $key,
+			Carts::NONCE_FIELD   => $theirs,
+		);
+		$location = $this->redirect_of( array( Carts::class, 'maybe_restore' ) );
+
+		$this->assertStringContainsString( 'ancrm_cart=' . $key, $location, 'The cart is only offered again.' );
+		$this->assertTrue( WC()->cart->is_empty() );
+		$this->assertSame( '', (string) WC()->customer->get_billing_email() );
+		$this->assertSame( '', (string) WC()->session->get( Carts::SESSION_KEY, '' ) );
+		$this->assertSame( 'abandoned', $this->cart( $id )->status );
+
+		// Nor does a button made for another cart.
+		$_POST = array(
+			Carts::RESTORE_FIELD => $key,
+			Carts::NONCE_FIELD   => wp_create_nonce( Carts::RESTORE_ACTION . str_repeat( 'f', 32 ) ),
+		);
+		$this->redirect_of( array( Carts::class, 'maybe_restore' ) );
+		$this->assertTrue( WC()->cart->is_empty() );
+	}
+
+	public function test_shoppers_not_signed_in_get_checkout_nonces_of_their_own() {
+		wp_set_current_user( 0 );
+		$this->as_browser( str_repeat( 'a', 32 ) );
+		$mine = wp_create_nonce( Carts::CHECKOUT_ACTION );
+		$this->assertSame( 1, wp_verify_nonce( $mine, Carts::CHECKOUT_ACTION ) );
+		$this->as_browser( str_repeat( 'b', 32 ) );
+		$this->assertNotSame( $mine, wp_create_nonce( Carts::CHECKOUT_ACTION ) );
+		$this->assertFalse( wp_verify_nonce( $mine, Carts::CHECKOUT_ACTION ) );
+		$this->assertFalse( wp_verify_nonce( $mine, 'ancrm-something-else' ), 'Only its own actions are moved.' );
+	}
+
+	public function test_the_link_in_the_browser_still_holding_the_cart_goes_straight_to_checkout() {
+		$id  = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '' );
+		$key = $this->cart( $id )->cart_key;
+		$this->idle( $id, 61 );
+		Carts::check( $id );
+
+		$_GET     = array( 'ancrm_cart' => $key );
+		$location = $this->redirect_of( array( Carts::class, 'maybe_restore' ) );
+		$this->assertStringStartsWith( wc_get_checkout_url(), $location );
+		$this->assertCount( 1, WC()->cart->get_cart() );
+	}
+
+	public function test_a_bought_carts_link_only_opens_the_cart_page() {
+		$id  = Carts::capture( 'jo@example.com', 'Jo', 'Rivera', '' );
+		$key = $this->cart( $id )->cart_key;
+		global $wpdb;
+		$wpdb->update( Installer::carts_table(), array( 'status' => 'bought' ), array( 'id' => $id ) );
+		$_GET = array( 'ancrm_cart' => $key );
+		$this->assertSame( wc_get_cart_url(), $this->redirect_of( array( Carts::class, 'maybe_restore' ) ) );
 	}
 
 	/**
@@ -379,9 +508,10 @@ final class CartsTest extends Test_Case {
 		$admin = get_userdata( $this->admin_id );
 		WC()->customer = new \WC_Customer( $this->admin_id );
 
-		$_GET = array(
-			'ancrm_cart' => $key,
-			'x'          => array( '1' ),
+		$_GET     = array( 'x' => array( '1' ) );
+		$_POST    = array(
+			Carts::RESTORE_FIELD => $key,
+			Carts::NONCE_FIELD   => wp_create_nonce( Carts::RESTORE_ACTION . $key ),
 		);
 		$location = $this->redirect_of( array( Carts::class, 'maybe_restore' ) );
 		$this->assertStringStartsWith( wc_get_checkout_url(), $location, 'A list in the link is left out, not a fatal error.' );

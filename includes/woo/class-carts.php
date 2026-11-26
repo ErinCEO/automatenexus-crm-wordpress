@@ -36,6 +36,10 @@ final class Carts {
 	const SESSION_LAST    = 'ancrm_cart_last';
 	const SESSION_CONTACT = 'ancrm_contact';
 	const QUERY_ARG       = 'ancrm_cart';
+	const RESTORE_FIELD   = 'ancrm_restore_cart';
+	const NONCE_FIELD     = 'ancrm_restore_nonce';
+	const RESTORE_ACTION  = 'ancrm_restore_cart_';
+	const CHECKOUT_ACTION = 'ancrm-checkout';
 	const KEY_PATTERN     = '/^[a-f0-9]{32}$/';
 	const SECRET_OPTION   = 'ancrm_cart_secret';
 
@@ -48,6 +52,20 @@ final class Carts {
 	 * @var bool
 	 */
 	private static $dirty = false;
+
+	/**
+	 * The saved cart a followed link offers in this request.
+	 *
+	 * @var object|null
+	 */
+	private static $offer = null;
+
+	/**
+	 * Whether that offer has been shown.
+	 *
+	 * @var bool
+	 */
+	private static $offered = false;
 
 	/**
 	 * Hooks checkout, the cart's changes, the checks and the way back.
@@ -67,6 +85,7 @@ final class Carts {
 		add_action( 'woocommerce_checkout_order_created', array( __CLASS__, 'order_created' ) );
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( __CLASS__, 'order_created' ) );
 		add_action( 'wp_loaded', array( __CLASS__, 'maybe_restore' ), 30 );
+		add_filter( 'nonce_user_logged_out', array( __CLASS__, 'guest_nonce_owner' ), 20, 2 );
 		add_action( Scheduler::CART_CHECK, array( __CLASS__, 'check' ) );
 		add_action( Scheduler::CART_SWEEP, array( __CLASS__, 'sweep' ) );
 		add_action( 'shutdown', array( __CLASS__, 'flush' ), 4 );
@@ -87,7 +106,7 @@ final class Carts {
 			'window.ancrmCheckout = ' . wp_json_encode(
 				array(
 					'url'   => \WC_AJAX::get_endpoint( 'ancrm_checkout_contact' ),
-					'nonce' => wp_create_nonce( 'ancrm-checkout' ),
+					'nonce' => wp_create_nonce( self::CHECKOUT_ACTION ),
 				)
 			) . ';',
 			'before'
@@ -100,7 +119,7 @@ final class Carts {
 	 * @return void
 	 */
 	public static function ajax_contact() {
-		check_ajax_referer( 'ancrm-checkout', 'nonce' );
+		check_ajax_referer( self::CHECKOUT_ACTION, 'nonce' );
 		$field = static function ( $name, $max ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified above.
 			return isset( $_POST[ $name ] ) ? mb_substr( sanitize_text_field( wp_unslash( $_POST[ $name ] ) ), 0, $max ) : '';
@@ -623,27 +642,218 @@ final class Carts {
 	 * @return string
 	 */
 	public static function recovery_url( $key ) {
-		// The checkout page, which page caches never keep (a cached home page would never put the cart back).
-		$base = function_exists( 'wc_get_checkout_url' ) ? wc_get_checkout_url() : '';
+		// The cart page, which WooCommerce keeps out of page caches (a cached page would never offer the cart).
+		$base = function_exists( 'wc_get_cart_url' ) && wc_get_page_id( 'cart' ) > 0 ? wc_get_cart_url() : '';
+		if ( '' === $base && function_exists( 'wc_get_checkout_url' ) ) {
+			$base = wc_get_checkout_url();
+		}
 		return add_query_arg( self::QUERY_ARG, $key, '' !== $base ? $base : home_url( '/' ) );
 	}
 
 	/**
-	 * Someone followed a cart's link: the cart is put back and they go to checkout.
+	 * A cart's link, or the press of its "Put my cart back" button.
+	 *
+	 * Opening the link changes nothing: the page offers the saved cart. Only the shopper's own press
+	 * of the button, whose form carries a nonce tied to their own session, puts it back.
 	 *
 	 * @return void
 	 */
 	public static function maybe_restore() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a link from an email: the cart's key (128 random bits) is what it carries.
-		$key = isset( $_GET[ self::QUERY_ARG ] ) ? sanitize_key( wp_unslash( $_GET[ self::QUERY_ARG ] ) ) : '';
-		if ( ! preg_match( self::KEY_PATTERN, $key ) || is_admin() || wp_doing_ajax() ) {
+		if ( is_admin() || wp_doing_ajax() || ! function_exists( 'WC' ) ) {
 			return;
 		}
-		if ( function_exists( 'wc_load_cart' ) && ( ! WC()->cart || ! WC()->session ) ) {
-			wc_load_cart();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- only whether the button was pressed: restore() verifies the nonce before anything changes.
+		if ( isset( $_POST[ self::RESTORE_FIELD ] ) ) {
+			self::restore();
+			return;
 		}
-		$row = self::find_by_key( $key );
-		if ( ! $row || ! WC()->cart || in_array( $row->status, array( 'recovered', 'bought' ), true ) ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the link only says which saved cart to offer; nothing changes until the shopper presses the button, whose form carries a nonce.
+		$key = isset( $_GET[ self::QUERY_ARG ] ) ? sanitize_key( wp_unslash( $_GET[ self::QUERY_ARG ] ) ) : '';
+		if ( preg_match( self::KEY_PATTERN, $key ) ) {
+			self::offer( $key );
+		}
+	}
+
+	/**
+	 * Someone followed a cart's link: the page they land on offers it.
+	 *
+	 * @param string $key The cart's key.
+	 * @return void
+	 */
+	private static function offer( $key ) {
+		self::load_cart();
+		$row = self::restorable( $key );
+		if ( ! $row ) {
+			wp_safe_redirect( wc_get_cart_url() );
+			exit;
+		}
+		// The same browser, still holding this very cart: straight on to checkout.
+		if ( ! WC()->cart->is_empty() && self::session_cart_key() === $key ) {
+			wp_safe_redirect( self::checkout_url() );
+			exit;
+		}
+		// The button's nonce is tied to this shopper's session, so the session starts before it is made.
+		WC()->session->set_customer_session_cookie( true );
+		self::$offer   = $row;
+		self::$offered = false;
+		// Wherever the cart page draws its cart: the cart block, the classic cart (empty or not), and,
+		// for a page drawn some other way, above the page's content.
+		add_filter( 'render_block_woocommerce/cart', array( __CLASS__, 'offer_before_block' ) );
+		add_action( 'woocommerce_before_cart', array( __CLASS__, 'print_offer' ), 5 );
+		add_action( 'woocommerce_cart_is_empty', array( __CLASS__, 'print_offer' ), 5 );
+		add_filter( 'the_content', array( __CLASS__, 'offer_box' ), 20 );
+	}
+
+	/**
+	 * Puts the saved cart above the cart block.
+	 *
+	 * @param string $html The block's HTML.
+	 * @return string
+	 */
+	public static function offer_before_block( $html ) {
+		if ( ! self::$offer || self::$offered ) {
+			return $html;
+		}
+		self::$offered = true;
+		return self::offer_html( self::$offer, 'block' ) . $html;
+	}
+
+	/**
+	 * Puts the saved cart above the classic cart, or above "Your cart is currently empty".
+	 *
+	 * @return void
+	 */
+	public static function print_offer() {
+		if ( ! self::$offer || self::$offered ) {
+			return;
+		}
+		self::$offered = true;
+		echo wp_kses( self::offer_html( self::$offer, 'classic' ), self::offer_tags() );
+	}
+
+	/**
+	 * The HTML the saved cart's notice is made of.
+	 *
+	 * @return array
+	 */
+	private static function offer_tags() {
+		return array(
+			'div'    => array(
+				'class' => true,
+				'role'  => true,
+			),
+			'svg'    => array(
+				'xmlns'       => true,
+				'viewbox'     => true,
+				'width'       => true,
+				'height'      => true,
+				'aria-hidden' => true,
+				'focusable'   => true,
+			),
+			'path'   => array( 'd' => true ),
+			'form'   => array(
+				'method' => true,
+				'action' => true,
+				'class'  => true,
+				'style'  => true,
+			),
+			'input'  => array(
+				'type'  => true,
+				'id'    => true,
+				'name'  => true,
+				'value' => true,
+			),
+			'button' => array(
+				'type'  => true,
+				'class' => true,
+			),
+			'span'   => array( 'class' => true ),
+			'bdi'    => array(),
+		);
+	}
+
+	/**
+	 * Puts the saved cart above the page the link landed on, when the cart was drawn neither way above.
+	 *
+	 * @param string $content The page's content.
+	 * @return string
+	 */
+	public static function offer_box( $content ) {
+		if ( ! self::$offer || self::$offered || doing_action( 'wp_head' ) || ! ( is_cart() || is_checkout() ) || (int) get_the_ID() !== (int) get_queried_object_id() ) {
+			return $content;
+		}
+		self::$offered = true;
+		$style         = function_exists( 'has_block' ) && ( has_block( 'woocommerce/cart' ) || has_block( 'woocommerce/checkout' ) ) ? 'block' : 'classic';
+		return self::offer_html( self::$offer, $style ) . $content;
+	}
+
+	/**
+	 * "Welcome back. Your saved cart: Peony box, $64.00." and its button, as WooCommerce shows a notice.
+	 *
+	 * @param object $row   The cart's row.
+	 * @param string $style block (the cart block's notice) or classic.
+	 * @return string
+	 */
+	public static function offer_html( $row, $style = 'classic' ) {
+		$contents = json_decode( (string) $row->contents, true );
+		$items    = is_array( $contents ) && isset( $contents['items'] ) && is_array( $contents['items'] ) ? array_values( $contents['items'] ) : array();
+		$first    = isset( $items[0]['name'] ) && is_scalar( $items[0]['name'] ) ? (string) $items[0]['name'] : '';
+		$others   = count( $items ) - 1;
+		$what     = $others > 0
+			/* translators: 1: a product's name, 2: how many other products are in the cart. */
+			? sprintf( _n( '%1$s and %2$d more item', '%1$s and %2$d more items', $others, 'automatenexus-crm' ), $first, $others )
+			: $first;
+		if ( '' === $first ) {
+			$text = esc_html__( 'Welcome back. Your saved cart is ready.', 'automatenexus-crm' );
+		} else {
+			$text = sprintf(
+				/* translators: 1: what is in the cart, such as "Peony box and 2 more items", 2: its total. */
+				esc_html__( 'Welcome back. Your saved cart: %1$s, %2$s.', 'automatenexus-crm' ),
+				esc_html( $what ),
+				wp_kses_post( wc_price( (float) $row->total, array( 'currency' => (string) $row->currency ) ) )
+			);
+		}
+		if ( WC()->cart && ! WC()->cart->is_empty() ) {
+			$text .= ' ' . esc_html__( 'It takes the place of what is in your cart now.', 'automatenexus-crm' );
+		}
+
+		$form  = '<form method="post" action="' . esc_url( self::landing_url() ) . '" class="ancrm-saved-cart__form" style="display:inline">';
+		$form .= wp_nonce_field( self::RESTORE_ACTION . $row->cart_key, self::NONCE_FIELD, false, false );
+		$form .= '<input type="hidden" name="' . esc_attr( self::RESTORE_FIELD ) . '" value="' . esc_attr( $row->cart_key ) . '" />';
+		$form .= '<button type="submit" class="button wc-forward wp-element-button">' . esc_html__( 'Put my cart back', 'automatenexus-crm' ) . '</button>';
+		$form .= '</form>';
+
+		if ( 'block' === $style ) {
+			return '<div class="wc-block-components-notice-banner is-info ancrm-saved-cart" role="status">'
+				. '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="M12 3.2c-4.8 0-8.8 3.9-8.8 8.8 0 4.8 3.9 8.8 8.8 8.8 4.8 0 8.8-3.9 8.8-8.8 0-4.8-4-8.8-8.8-8.8zm0 16c-4 0-7.2-3.3-7.2-7.2C4.8 8 8 4.8 12 4.8s7.2 3.3 7.2 7.2c0 4-3.2 7.2-7.2 7.2zM11 17h2v-6h-2v6zm0-8h2V7h-2v2z"></path></svg>'
+				. '<div class="wc-block-components-notice-banner__content">' . $form . $text . '</div></div>';
+		}
+		// WooCommerce's own notices put their button first, floated to the end of the line.
+		return '<div class="woocommerce-info ancrm-saved-cart" role="status">' . $form . $text . '</div>';
+	}
+
+	/**
+	 * "Put my cart back" was pressed: with this shopper's own nonce, the cart is put back and they go to checkout.
+	 *
+	 * @return void
+	 */
+	private static function restore() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- the nonce is verified below, before anything changes.
+		$key   = isset( $_POST[ self::RESTORE_FIELD ] ) ? sanitize_key( wp_unslash( $_POST[ self::RESTORE_FIELD ] ) ) : '';
+		$nonce = isset( $_POST[ self::NONCE_FIELD ] ) ? sanitize_text_field( wp_unslash( $_POST[ self::NONCE_FIELD ] ) ) : '';
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+		if ( ! preg_match( self::KEY_PATTERN, $key ) ) {
+			wp_safe_redirect( wc_get_cart_url() );
+			exit;
+		}
+		self::load_cart();
+		if ( ! wp_verify_nonce( $nonce, self::RESTORE_ACTION . $key ) ) {
+			// Another visitor's button, or a page left open too long: the cart is offered again, nothing changes.
+			wp_safe_redirect( add_query_arg( self::QUERY_ARG, $key, self::landing_url() ) );
+			exit;
+		}
+		$row = self::restorable( $key );
+		if ( ! $row ) {
 			wp_safe_redirect( wc_get_cart_url() );
 			exit;
 		}
@@ -698,14 +908,88 @@ final class Carts {
 		Scheduler::single_at( Scheduler::CART_CHECK, time() + self::minutes() * MINUTE_IN_SECONDS, array( (int) $row->id ) );
 		self::$dirty = false;
 
-		// Anything else the link carried (the CRM's utm tags) goes on to checkout.
-		$rest = array_filter(
-			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- as above.
-			array_diff_key( map_deep( wp_unslash( $_GET ), 'sanitize_text_field' ), array( self::QUERY_ARG => true ) ),
-			'is_scalar'
-		);
-		wp_safe_redirect( add_query_arg( array_map( 'rawurlencode', array_map( 'strval', $rest ) ), wc_get_checkout_url() ) );
+		wp_safe_redirect( self::checkout_url() );
 		exit;
+	}
+
+	/**
+	 * The cart and session WooCommerce keeps for this visitor, loaded early enough for the link.
+	 *
+	 * @return void
+	 */
+	private static function load_cart() {
+		if ( function_exists( 'wc_load_cart' ) && ( ! WC()->cart || ! WC()->session ) ) {
+			wc_load_cart();
+		}
+	}
+
+	/**
+	 * A cart that can still be put back: known, not bought, and this visitor has a cart to put it in.
+	 *
+	 * @param string $key The cart's key.
+	 * @return object|null
+	 */
+	private static function restorable( $key ) {
+		$row = self::find_by_key( $key );
+		if ( ! $row || ! WC()->cart || ! WC()->session || in_array( $row->status, array( 'recovered', 'bought' ), true ) ) {
+			return null;
+		}
+		return $row;
+	}
+
+	/**
+	 * What else the link carried (the CRM's utm tags), lists left out.
+	 *
+	 * @return array
+	 */
+	private static function carried() {
+		return array_map(
+			'strval',
+			array_filter(
+				// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- only carried on to the next page.
+				array_diff_key( map_deep( wp_unslash( $_GET ), 'sanitize_text_field' ), array( self::QUERY_ARG => true ) ),
+				'is_scalar'
+			)
+		);
+	}
+
+	/**
+	 * Where the button posts: the page the link landed on, with what else it carried.
+	 *
+	 * @return string
+	 */
+	private static function landing_url() {
+		$base = wc_get_page_id( 'cart' ) > 0 ? wc_get_cart_url() : wc_get_checkout_url();
+		return add_query_arg( array_map( 'rawurlencode', self::carried() ), $base );
+	}
+
+	/**
+	 * Checkout, with what else the link carried.
+	 *
+	 * @return string
+	 */
+	private static function checkout_url() {
+		return add_query_arg( array_map( 'rawurlencode', self::carried() ), wc_get_checkout_url() );
+	}
+
+	/**
+	 * A shopper who is not signed in gets this plugin's checkout nonces tied to their own WooCommerce
+	 * session, as WooCommerce does for its own; WordPress alone would give every such visitor the same one.
+	 *
+	 * @param int|string $uid    The user the nonce is for (0 when not signed in).
+	 * @param string|int $action The nonce's action.
+	 * @return int|string
+	 */
+	public static function guest_nonce_owner( $uid, $action ) {
+		$action = (string) $action;
+		if ( self::CHECKOUT_ACTION !== $action && 0 !== strpos( $action, self::RESTORE_ACTION ) ) {
+			return $uid;
+		}
+		if ( ! function_exists( 'WC' ) || ! WC()->session || ! method_exists( WC()->session, 'has_session' ) || ! method_exists( WC()->session, 'get_customer_unique_id' ) || ! WC()->session->has_session() ) {
+			return $uid;
+		}
+		$owner = (string) WC()->session->get_customer_unique_id();
+		return '' !== $owner ? $owner : $uid;
 	}
 
 	/**

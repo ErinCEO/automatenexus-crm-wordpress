@@ -249,9 +249,9 @@ final class Connect {
 	 * @return void
 	 */
 	public static function connected( $key, array $connection, $hello = null ) {
-		// The site may still hold a connection the CRM revoked: that is the account its waiting rows belong to.
+		// The site may still hold a connection the CRM revoked: that is the workspace its waiting rows belong to.
 		$before   = Connection::connection();
-		$previous = ! empty( $before['organization_id'] ) ? (string) $before['organization_id'] : Connection::last()['organization_id'];
+		$previous = ! empty( $before['organization_id'] ) ? Connection::place( $before ) : Connection::last();
 		Connection::save_key( $key, $connection );
 		delete_option( Installer::NOTICE_OPTION );
 
@@ -263,10 +263,9 @@ final class Connect {
 		Settings::follow_other_meta_plugin();
 		Settings::push();
 
-		// What waited from an earlier connection goes on only to the same account.
-		$now = Connection::connection();
-		if ( '' !== $previous && ( empty( $now['organization_id'] ) || (string) $now['organization_id'] !== $previous ) ) {
-			Queue::cancel_waiting( __( 'Not sent: the site was connected to another account.', 'automatenexus-crm' ) );
+		// What waited from an earlier connection goes on only to the same workspace of the same account.
+		if ( '' !== $previous['organization_id'] && ! Connection::same_place( $previous, Connection::connection() ) ) {
+			Queue::cancel_waiting( __( 'Not sent: the site was connected to another account or workspace.', 'automatenexus-crm' ) );
 		} else {
 			Queue::extend_deadlines();
 		}

@@ -2,7 +2,7 @@
  * The store: an order from an ad through the store's checkout (the CRM gets it
  * with the visit, and the pixel's Purchase carries the order's event ID), a
  * refund made in the admin, and a cart left at the classic checkout that is
- * sent as abandoned, put back by its link and recovered when it is bought.
+ * sent as abandoned, offered by its link, put back by the shopper's own press and recovered when it is bought.
  */
 const { test, expect } = require( '@playwright/test' );
 const { SITE, reset, connect, send, events } = require( '../helpers' );
@@ -235,7 +235,7 @@ test( 'a refund made in the admin reaches the CRM with its line', async ( {
 	] );
 } );
 
-test( 'a cart left at the classic checkout is sent as abandoned, put back by its link and recovered', async ( {
+test( 'a cart left at the classic checkout is sent as abandoned, offered by its link, put back by the shopper and recovered', async ( {
 	browser,
 	request,
 } ) => {
@@ -304,6 +304,52 @@ test( 'a cart left at the classic checkout is sent as abandoned, put back by its
 	const shopper = await back.newPage();
 	await quietMeta( shopper );
 	await shopper.goto( left.data.recovery_url + '&utm_source=crm' );
+	// Opening the link changes nothing: the cart page offers the saved cart.
+	await expect( shopper ).toHaveURL(
+		/\/cart\/\?ancrm_cart=[0-9a-f]{32}&utm_source=crm$/
+	);
+	const saved = shopper.locator( '.ancrm-saved-cart' );
+	await expect( saved ).toContainText(
+		'Welcome back. Your saved cart: Peony box'
+	);
+	await expect( saved ).toHaveCount( 1 );
+
+	// The button sent on to someone else (an attacker's page posting it) puts nothing in their cart.
+	const form = await saved.locator( 'form' ).evaluate( ( f ) => ( {
+		action: f.action,
+		fields: Object.fromEntries( new FormData( f ).entries() ),
+	} ) );
+	const other = await browser.newContext( guest );
+	const victim = await other.newPage();
+	await quietMeta( victim );
+	await victim.goto( '/' );
+	await Promise.all( [
+		victim.waitForURL( /ancrm_cart=/ ),
+		victim.evaluate( ( { action, fields } ) => {
+			const f = document.createElement( 'form' );
+			f.method = 'post';
+			f.action = action;
+			for ( const [ name, value ] of Object.entries( fields ) ) {
+				const input = document.createElement( 'input' );
+				input.type = 'hidden';
+				input.name = name;
+				input.value = value;
+				f.appendChild( input );
+			}
+			document.body.appendChild( f );
+			f.submit();
+		}, form ),
+	] );
+	await expect( victim.locator( '.ancrm-saved-cart' ) ).toBeVisible();
+	const victimCart = await (
+		await victim.request.get( '/wp-json/wc/store/v1/cart' )
+	).json();
+	expect( victimCart.items ).toHaveLength( 0 );
+	expect( victimCart.billing_address.email ).toBe( '' );
+	await other.close();
+
+	// The shopper's own press puts it back and goes on to checkout.
+	await saved.getByRole( 'button', { name: 'Put my cart back' } ).click();
 	await expect( shopper ).toHaveURL( /\/checkout\/\?utm_source=crm/ );
 	await expect( shopper.getByText( 'Peony box' ).first() ).toBeVisible();
 	await expect(

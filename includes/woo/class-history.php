@@ -118,7 +118,7 @@ final class History {
 	}
 
 	/**
-	 * On connect: the chosen past orders (90 days unless chosen otherwise), once per account.
+	 * On connect: the chosen past orders (90 days unless chosen otherwise), once per workspace.
 	 *
 	 * @param array $connection The CRM's Connection.
 	 * @return void
@@ -128,14 +128,16 @@ final class History {
 		if ( 'none' === $status['range'] || 'running' === $status['state'] ) {
 			return;
 		}
-		$org  = is_array( $connection ) && isset( $connection['organization_id'] ) ? (string) $connection['organization_id'] : '';
-		$done = (array) get_option( 'ancrm_history_done_for', array() );
-		if ( '' !== $org && in_array( $org, $done, true ) ) {
+		$place = Connection::place( is_array( $connection ) ? $connection : array() );
+		// organization:workspace, or the organization alone when the CRM names no workspace.
+		$where = '' === $place['workspace_id'] ? $place['organization_id'] : $place['organization_id'] . ':' . $place['workspace_id'];
+		$done  = (array) get_option( 'ancrm_history_done_for', array() );
+		if ( '' !== $place['organization_id'] && in_array( $where, $done, true ) ) {
 			return;
 		}
 		self::start( $status['range'] );
-		if ( '' !== $org ) {
-			$done[] = $org;
+		if ( '' !== $place['organization_id'] ) {
+			$done[] = $where;
 			update_option( 'ancrm_history_done_for', array_values( array_unique( $done ) ), false );
 		}
 	}

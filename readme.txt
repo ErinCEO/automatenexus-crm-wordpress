@@ -29,7 +29,7 @@ Agencies and studios can connect each client's site to that client's own account
 
 * **Customers and orders**: every order, as it is placed, paid, changed and refunded, becomes an order in the CRM's Commerce, on the buyer's record, with a line on their timeline. Registered customers become people in the CRM.
 * **Refunds**, full or partial, line by line.
-* **Abandoned carts**: once a shopper has typed an email address at checkout, a cart left for 60 minutes (or the time you choose) goes to the CRM with a link that puts the cart back, ready for a "you left something" email or text. When they buy, the cart is closed.
+* **Abandoned carts**: once a shopper has typed an email address at checkout, a cart left for 60 minutes (or the time you choose) goes to the CRM with a link back to your cart page, ready for a "you left something" email or text. The link shows the saved cart with a "Put my cart back" button; the cart is put back only when the shopper presses it. When they buy, the cart is closed.
 * **Tags**: tags for every buyer, tags for buyers of one product, and tags for a left cart that come off when they buy.
 * **Purchases to Meta, counted once**: the pixel's purchase in the browser and the CRM's from its server share one event ID, so Meta keeps one. If another plugin already sends purchases to Meta, the plugin says so and leaves it to that plugin.
 * **Past orders**: the last 90 days come in quietly when you connect (or 12 months, or everything): they start no workflows and send nothing to Meta.

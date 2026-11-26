@@ -83,6 +83,20 @@ final class HistoryTest extends Test_Case {
 		$this->assertSame( 'done', History::status()['state'] );
 	}
 
+	public function test_a_connection_to_another_workspace_of_the_account_brings_them_in_there() {
+		$this->past_order( 5, 'a@example.com' );
+		Orders::flush();
+		$this->clear_queue();
+		Connect::connected( Stub_CRM::KEY, Stub_CRM::connection(), null );
+		History::batch();
+		$this->assertSame( 'done', History::status()['state'] );
+
+		$other                 = Stub_CRM::connection();
+		$other['workspace_id'] = '88888888-8888-4888-8888-888888888888';
+		Connect::connected( Stub_CRM::KEY, $other, array( 'connection' => $other ) );
+		$this->assertSame( 'running', History::status()['state'] );
+	}
+
 	public function test_none_brings_nothing_in_and_twelve_months_goes_further_back() {
 		$this->past_order( 200, 'c@example.com' );
 		Orders::flush();
