@@ -147,6 +147,26 @@ final class AdminTest extends Test_Case {
 		$this->assertSame( 'other', Stub_CRM::last( 'settings' )['body']['settings']['meta_purchases'] );
 	}
 
+	public function test_the_meta_boxes_say_what_is_missing_and_where_to_get_it() {
+		$this->connect();
+		$remote                      = Connection::remote();
+		$remote['pixel']['pixel_id'] = '';
+		update_option( Connection::REMOTE_OPTION, $remote );
+		foreach ( array( 'overview', 'store', 'tools' ) as $tab ) {
+			$html = $this->screen( $tab );
+			$this->assertStringContainsString( 'https://crm.test/settings/integrations/meta-conversions', $html, $tab );
+			$this->assertStringContainsString( 'Connect Meta in the CRM', $html, $tab );
+		}
+		$this->assertStringContainsString( 'Meta is not connected in the CRM yet, so nothing goes until it is.', $this->screen( 'store' ) );
+
+		$this->connect();
+		update_option( 'active_plugins', array( 'cookie-law-info/cookie-law-info.php' ) );
+		$store = $this->screen( 'store' );
+		$this->assertStringContainsString( 'CookieYes is on this site, but its answers cannot be read, so no purchase goes to Meta.', $store );
+		$this->assertStringContainsString( 'plugin-install.php?s=wp-consent-api', $store );
+		$this->assertStringContainsString( 'Add WP Consent API', $this->screen( 'tools' ) );
+	}
+
 	public function test_saving_site_tools() {
 		$this->connect();
 		Settings::save_tools( array_merge( Settings::tools(), array( 'meta_purchases' => true ) ) );
