@@ -287,11 +287,14 @@ final class ConsentTest extends Test_Case {
 		$this->assertMatchesRegularExpression( '/^ancrm_[0-9a-f]{32}$/', $data['meta']['event_id'] );
 		$this->assertStringContainsString( 'utm_source=facebook', $data['page_url'], 'With visit capture on.' );
 		$this->assertStringNotContainsString( 'fbclid', $data['page_url'], 'Meta\'s ad click only with a yes.' );
+		$this->assertStringNotContainsString( 'fbclid', $data['visit']['landing_page'], 'Nor in the first page, which the CRM falls back to.' );
+		$this->assertSame( 'IwAR123', $data['visit']['click_ids']['fbclid'], 'The CRM still credits the ad.' );
 
 		$this->visitor_answers( true );
 		$data = $this->entered();
 		$this->assertSame( 'granted', $data['meta']['consent'] );
 		$this->assertStringContainsString( 'fbclid=IwAR9', $data['page_url'] );
+		$this->assertSame( 'https://shop.test/?fbclid=IwAR123', $data['visit']['landing_page'] );
 		$this->assertSame( 'fb.1.1700000000000.1234567890', $data['meta']['fbp'] );
 		$this->assertSame( '198.51.100.7', $data['meta']['ip'] );
 		$this->assertSame( 'Mozilla/5.0 (iPhone)', $data['meta']['user_agent'] );

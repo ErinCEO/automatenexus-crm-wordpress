@@ -137,7 +137,11 @@ final class Form_Plugins {
 			$page = Visit::without_tags( $page );
 		} elseif ( 'granted' !== $answer ) {
 			// Meta's ad click in the page's address would let Meta know the visitor: only with their yes.
+			// The visit's first page too (the CRM falls back to it), while its click ids keep the ad for the CRM.
 			$page = remove_query_arg( 'fbclid', $page );
+			if ( '' !== $visit['landing_page'] ) {
+				$visit['landing_page'] = remove_query_arg( 'fbclid', $visit['landing_page'] );
+			}
 		}
 		$now  = gmdate( 'Y-m-d\TH:i:s\Z' );
 		$data = array(

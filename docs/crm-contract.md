@@ -100,8 +100,8 @@ the site) or `denied`; `denied` means the CRM sends Meta nothing of it, and then
 `denied` unless the site's owner turned "Purchases to Meta" (orders) or "Leads to Meta" (form entries) on and the
 visitor did not say no; for past orders, renewals and orders made in the admin; and, with no cookie plugin and
 `pixel.ask_in_europe` on, for a buyer in Europe and for every form entry. `fbp`, `fbc`, `ip` and `user_agent` are sent
-only when it is `granted`, and so is Meta's ad click (`fbclid`) in a form entry's `page_url` (the CRM can make `fbc`
-from it). An order's `page_url` and an entry's never carry a WooCommerce order's `key`. Once "Ad and visit capture" is
+only when it is `granted`, and so is Meta's ad click (`fbclid`) in a form entry's `page_url` and in its Visit's `landing_page` (the CRM can
+make `fbc` from either; the Visit's `click_ids.fbclid` stays, for crediting the ad in the CRM). An order's `page_url` and an entry's never carry a WooCommerce order's `key`. Once "Ad and visit capture" is
 off, what still waits is sent with an empty Visit, no `referrer` and no tags in `page_url`.
 
 ## Rules the CRM relies on
