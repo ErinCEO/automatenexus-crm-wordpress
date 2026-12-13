@@ -95,6 +95,17 @@ final class Endpoints {
 	}
 
 	/**
+	 * A form or booking page that tells Meta nothing: its own pixel does not load, and the CRM
+	 * sends Meta nothing of what comes in through it (the page reads ax_consent).
+	 *
+	 * @param string $url The page's address.
+	 * @return string
+	 */
+	public static function without_meta( $url ) {
+		return add_query_arg( 'ax_consent', 'denied', $url );
+	}
+
+	/**
 	 * Where a form is changed in the CRM.
 	 *
 	 * @param string $form_id The form's id.

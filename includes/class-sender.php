@@ -101,7 +101,7 @@ final class Sender {
 			}
 			$events[] = array(
 				'row'   => $row,
-				'event' => $event,
+				'event' => self::as_allowed_now( $event ),
 			);
 		}
 		if ( ! $events ) {
@@ -145,6 +145,36 @@ final class Sender {
 				}
 				return 'stop';
 		}
+	}
+
+	/**
+	 * A change queued while the owner let purchases or leads go to Meta, and sent after they turned
+	 * that off, goes without what was in it for Meta.
+	 *
+	 * @param object $event The event.
+	 * @return object
+	 */
+	private static function as_allowed_now( $event ) {
+		$type = isset( $event->type ) ? $event->type : '';
+		if ( ! isset( $event->data ) || ! is_object( $event->data ) ) {
+			return $event;
+		}
+		if ( 'order' === $type && ! Settings::tool( 'meta_purchases' ) ) {
+			$event->data->meta = (object) Woo\Order_Payload::no_meta();
+		} elseif ( 'form_entry' === $type && ! Settings::tool( 'meta_leads' ) ) {
+			$event->data->meta = (object) Forms\Form_Plugins::no_meta();
+		}
+		// "Ad and visit capture" turned off since: the visit, where they came from and the page's tags stay here.
+		if ( ! Settings::tool( 'capture' ) ) {
+			if ( isset( $event->data->visit ) ) {
+				$event->data->visit = (object) Visit::clean( array() );
+			}
+			if ( 'form_entry' === $type ) {
+				$event->data->referrer = '';
+				$event->data->page_url = isset( $event->data->page_url ) ? Visit::without_tags( (string) $event->data->page_url ) : '';
+			}
+		}
+		return $event;
 	}
 
 	/**

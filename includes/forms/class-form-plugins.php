@@ -11,6 +11,7 @@
 namespace AutomateNexus\CRM\Forms;
 
 use AutomateNexus\CRM\Connection;
+use AutomateNexus\CRM\Consent;
 use AutomateNexus\CRM\Pixel;
 use AutomateNexus\CRM\Queue;
 use AutomateNexus\CRM\Scheduler;
@@ -123,11 +124,24 @@ final class Form_Plugins {
 			return 0;
 		}
 		$entry_id = '' !== (string) $entry_id ? (string) $entry_id : wp_generate_uuid4();
-		$visit    = Settings::tool( 'capture' ) ? Visit::current() : Visit::clean( array() );
-		$browser  = Visit::browser( $visit );
+		$visit    = Visit::current();
+		$answer   = Consent::for_meta( (bool) Settings::tool( 'meta_leads' ) );
+		$browser  = Visit::browser( $visit, $answer );
 		$page     = isset( $context['page_url'] ) ? esc_url_raw( (string) $context['page_url'], array( 'http', 'https' ) ) : '';
 		if ( '' === $page ) {
 			$page = self::referring_page();
+		}
+		$page = Visit::without_order_key( $page );
+		// The ad click and utm tags in the page's address stay here unless the visitor may be remembered.
+		if ( ! Settings::tool( 'capture' ) || 'denied' === Consent::state( 'marketing' ) ) {
+			$page = Visit::without_tags( $page );
+		} elseif ( 'granted' !== $answer ) {
+			// Meta's ad click in the page's address would let Meta know the visitor: only with their yes.
+			// The visit's first page too (the CRM falls back to it), while its click ids keep the ad for the CRM.
+			$page = remove_query_arg( 'fbclid', $page );
+			if ( '' !== $visit['landing_page'] ) {
+				$visit['landing_page'] = remove_query_arg( 'fbclid', $visit['landing_page'] );
+			}
 		}
 		$now  = gmdate( 'Y-m-d\TH:i:s\Z' );
 		$data = array(
@@ -140,14 +154,7 @@ final class Form_Plugins {
 			'page_url'     => $page,
 			'referrer'     => $visit['referrer'],
 			'visit'        => $visit,
-			'meta'         => array(
-				'fbp'        => $browser['fbp'],
-				'fbc'        => $browser['fbc'],
-				'consent'    => $browser['consent'],
-				'ip'         => ! empty( $context['ip'] ) && filter_var( $context['ip'], FILTER_VALIDATE_IP ) ? (string) $context['ip'] : $browser['ip'],
-				'user_agent' => ! empty( $context['user_agent'] ) ? mb_substr( sanitize_text_field( (string) $context['user_agent'] ), 0, 512 ) : $browser['user_agent'],
-				'event_id'   => Pixel::event_id(),
-			),
+			'meta'         => self::meta( $browser, $context ),
 			'submitted_at' => $now,
 		);
 		$id   = Queue::add(
@@ -171,6 +178,45 @@ final class Form_Plugins {
 			Scheduler::send_at( time() );
 		}
 		return $id;
+	}
+
+	/**
+	 * Nothing for Meta, and the CRM told to send Meta nothing.
+	 *
+	 * @return array
+	 */
+	public static function no_meta() {
+		return array(
+			'fbp'        => '',
+			'fbc'        => '',
+			'consent'    => 'denied',
+			'ip'         => '',
+			'user_agent' => '',
+			'event_id'   => '',
+		);
+	}
+
+	/**
+	 * What the CRM may tell Meta of this entry: nothing unless the owner turned "Leads to Meta" on
+	 * and the visitor did not say no; what says which browser it was, only with a yes.
+	 *
+	 * @param array $browser What Visit::browser() said.
+	 * @param array $context ip and user_agent, when the form plugin knows them better than the request.
+	 * @return array
+	 */
+	private static function meta( array $browser, array $context ) {
+		if ( 'denied' === $browser['consent'] ) {
+			return self::no_meta();
+		}
+		if ( 'granted' === $browser['consent'] ) {
+			if ( ! empty( $context['ip'] ) && filter_var( $context['ip'], FILTER_VALIDATE_IP ) ) {
+				$browser['ip'] = (string) $context['ip'];
+			}
+			if ( ! empty( $context['user_agent'] ) ) {
+				$browser['user_agent'] = mb_substr( sanitize_text_field( (string) $context['user_agent'] ), 0, 512 );
+			}
+		}
+		return array_merge( $browser, array( 'event_id' => Pixel::event_id() ) );
 	}
 
 	/**

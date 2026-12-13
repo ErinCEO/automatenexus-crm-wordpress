@@ -255,16 +255,25 @@ final class Connect {
 		Connection::save_key( $key, $connection );
 		delete_option( Installer::NOTICE_OPTION );
 
+		// Another account or workspace: what was turned on for Meta is off before the new one hears of it.
+		$moved = '' !== $previous['organization_id'] && ! Connection::same_place( $previous, Connection::connection() );
+		if ( $moved ) {
+			Settings::forget_meta();
+		}
 		if ( is_array( $hello ) ) {
 			Connection::save_hello( $hello );
 		} else {
 			Connection::refresh( true );
 		}
+		if ( ! $moved && '' !== $previous['organization_id'] && ! Connection::same_place( $previous, Connection::connection() ) ) {
+			$moved = true;
+			Settings::forget_meta();
+		}
 		Settings::follow_other_meta_plugin();
 		Settings::push();
 
 		// What waited from an earlier connection goes on only to the same workspace of the same account.
-		if ( '' !== $previous['organization_id'] && ! Connection::same_place( $previous, Connection::connection() ) ) {
+		if ( $moved ) {
 			Queue::cancel_waiting( __( 'Not sent: the site was connected to another account or workspace.', 'automatenexus-crm' ) );
 		} else {
 			Queue::extend_deadlines();
@@ -308,6 +317,8 @@ final class Connect {
 		Scheduler::unschedule_sending();
 		Connection::forget();
 		delete_option( Connection::LAST_OPTION );
+		// Whatever is connected next starts with nothing turned on for Meta.
+		Settings::forget_meta();
 
 		/**
 		 * Fires when the site has been disconnected.
@@ -400,6 +411,7 @@ final class Connect {
 			Scheduler::unschedule_sending();
 			Connection::forget();
 			delete_option( Connection::LAST_OPTION );
+			Settings::forget_meta();
 			/** This action is documented in includes/class-connect.php */
 			do_action( 'ancrm_disconnected' );
 		}

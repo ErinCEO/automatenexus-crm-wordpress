@@ -130,9 +130,7 @@ final class FormsTest extends Test_Case {
 		$this->assertSame( array( 'Your subject' => 'Wedding in June' ), $data['extra'] );
 		$this->assertSame( 'https://shop.test/contact/', $data['page_url'] );
 		$this->assertSame( array( 'fbp', 'fbc', 'consent', 'ip', 'user_agent', 'event_id' ), array_keys( $data['meta'] ) );
-		$this->assertSame( '198.51.100.7', $data['meta']['ip'] );
-		$this->assertSame( 'Mozilla/5.0 (iPhone)', $data['meta']['user_agent'] );
-		$this->assertMatchesRegularExpression( '/^ancrm_[0-9a-f]{32}$/', $data['meta']['event_id'] );
+		$this->assertSame( 'denied', $data['meta']['consent'], 'Leads to Meta is off (ConsentTest has it on).' );
 		$this->assertMatchesRegularExpression( '/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $data['submitted_at'] );
 		$this->assertSame( 'form_entry', $this->queue_rows()[0]->label );
 	}
@@ -174,8 +172,8 @@ final class FormsTest extends Test_Case {
 		$this->assertSame( 'Ortiz', $event['data']['fields']['last_name'] );
 		$this->assertSame( 'Sam Ortiz', $event['data']['fields']['name'] );
 		$this->assertSame( array( 'Wedding date' => '06/14/2027' ), $event['data']['extra'] );
-		$this->assertSame( 'https://shop.test/contact/?utm_source=google', $event['data']['page_url'] );
-		$this->assertSame( '203.0.113.9', $event['data']['meta']['ip'] );
+		$this->assertSame( 'https://shop.test/contact/', $event['data']['page_url'], 'Without its tags: visit capture is off.' );
+		$this->assertSame( '', $event['data']['meta']['ip'], 'Leads to Meta is off.' );
 	}
 
 	public function test_gravity_forms_entries_read_name_inputs_and_skip_spam() {
@@ -230,7 +228,7 @@ final class FormsTest extends Test_Case {
 		$this->assertSame( 'Park Events', $event['data']['fields']['company'] );
 		$this->assertSame( array( 'Guests' => '80' ), $event['data']['extra'] );
 		$this->assertSame( 'https://shop.test/quote/', $event['data']['page_url'] );
-		$this->assertSame( '192.0.2.44', $event['data']['meta']['ip'] );
+		$this->assertSame( '', $event['data']['meta']['ip'], 'Nor what the form plugin kept of the browser.' );
 	}
 
 	public function test_elementor_forms_are_known_by_page_and_widget() {

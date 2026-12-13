@@ -357,14 +357,17 @@ export function makeEdit( kind ) {
 				el( 'p', { className: 'ancrm-block__hint' }, words.opens )
 			);
 		} else {
+			// In the editor Meta never hears of anyone: the CRM is told so in every frame's address.
 			const src = chosen
 				? chosen.url
 				: data.origin +
 					( isForm
-						? '/form/' + encodeURIComponent( ref )
+						? '/form/' +
+							encodeURIComponent( ref ) +
+							'?ax_consent=denied'
 						: '/book/' +
 							encodeURIComponent( ref ) +
-							'?embed=true' );
+							'?embed=true&ax_consent=denied' );
 			body = el(
 				'div',
 				{

@@ -379,9 +379,9 @@ final class CartsTest extends Test_Case {
 		$this->assertStringContainsString( 'Put my cart back', $html );
 		$this->assertStringContainsString( 'Tulip bunch', $html );
 		$this->assertStringContainsString( 'It takes the place of what is in your cart now.', $html );
-		$this->assertSame( 1, preg_match( '/name="ancrm_restore_nonce" value="([0-9a-f]{10})"/', $html, $nonce ) );
+		$this->assertSame( 1, preg_match( '/<input(?=[^>]*\bname="ancrm_restore_nonce")[^>]*\bvalue="([0-9a-f]{10})"/', $html, $nonce ) );
 		$this->assertSame( 1, wp_verify_nonce( $nonce[1], Carts::RESTORE_ACTION . $key ) );
-		$this->assertSame( 1, preg_match( '/<form method="post" action="([^"]+)"/', $html, $action ) );
+		$this->assertSame( 1, preg_match( '/<form(?=[^>]*\bmethod="post")[^>]*\baction="([^"]+)"/', $html, $action ) );
 		$this->assertStringContainsString( 'utm_source=crm', html_entity_decode( $action[1] ) );
 		$this->assertStringNotContainsString( 'ancrm_cart=', $action[1] );
 	}

@@ -82,6 +82,8 @@ const framedPage = (
 <p id="visit"></p>
 <script>
 document.getElementById('visit').textContent = location.search;
+window.__said = [];
+addEventListener('message', (e) => { if (e.source === parent && e.data && e.data.type === 'ax:consent') window.__said.push(e.data.consent); });
 function tell(){ parent.postMessage({ type: '${ type }', height: Math.ceil(document.body.getBoundingClientRect().height) }, '*'); }
 new ResizeObserver(tell).observe(document.body); tell();
 </script></body></html>`;
@@ -150,7 +152,7 @@ const server = http.createServer( async ( req, res ) => {
 	if ( url.pathname === '/messenger.js' ) {
 		res.writeHead( 200, { 'Content-Type': 'application/javascript' } );
 		return res.end(
-			"window.__ancrmMessenger = (document.currentScript && document.currentScript.getAttribute('data-key')) || 'missing';"
+			"window.__ancrmMessenger = (document.currentScript && document.currentScript.getAttribute('data-key')) || 'missing'; window.__ancrmAsks = document.currentScript && document.currentScript.getAttribute('data-consent');"
 		);
 	}
 	if (
@@ -236,6 +238,7 @@ const server = http.createServer( async ( req, res ) => {
 						cart_minutes: 60,
 						buyer_tags: [],
 						cart_tags: [],
+						// (the site's owner has the say: a "crm" here is not taken for a yes)
 						meta_purchases: 'crm',
 						form_plugins: true,
 					},

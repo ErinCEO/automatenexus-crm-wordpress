@@ -56,6 +56,19 @@ final class Site_Chat {
 		if ( ! self::shows_here() ) {
 			return;
 		}
+		// What the chat may be told of the page and the visitor (assets/js/consent.js).
+		wp_enqueue_script( Consent::SCRIPT );
+		wp_add_inline_script(
+			Consent::SCRIPT,
+			'window.ancrmChat = ' . wp_json_encode(
+				array(
+					'leads'       => (bool) Settings::tool( 'meta_leads' ),
+					'capture'     => (bool) Settings::tool( 'capture' ),
+					'askInEurope' => (bool) Connection::pixel()['ask_in_europe'],
+				)
+			) . ';',
+			'before'
+		);
 		wp_enqueue_script(
 			self::HANDLE,
 			Endpoints::messenger_script(),
@@ -69,7 +82,9 @@ final class Site_Chat {
 	}
 
 	/**
-	 * The chat key on the chat's script tag (data-key), as the CRM's install code has it.
+	 * The chat key on the chat's script tag (data-key), as the CRM's install code has it, and
+	 * data-consent="ask": the chat asks the page what it may be told, and until it answers passes
+	 * on no ad tags and tells Meta nothing.
 	 *
 	 * @param string $tag    The tag.
 	 * @param string $handle The script's handle.
@@ -83,6 +98,6 @@ final class Site_Chat {
 		if ( '' === $key || false !== strpos( $tag, 'data-key=' ) ) {
 			return $tag;
 		}
-		return preg_replace( '/<script\b/', '<script data-key="' . esc_attr( $key ) . '"', $tag, 1 );
+		return preg_replace( '/<script\b/', '<script data-key="' . esc_attr( $key ) . '" data-consent="ask"', $tag, 1 );
 	}
 }

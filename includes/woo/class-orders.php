@@ -5,9 +5,10 @@
  * order's whole state is queued once, so a checkout that saves an order five
  * times sends it once, as it ended up.
  *
- * At checkout the order gets its Meta event ID (_ancrm_event_id: the browser's
- * Purchase and the CRM's server send share it), the visit it came from and
- * Meta's browser cookies.
+ * At checkout the order gets the visit it came from (with visit capture on) and,
+ * when the owner turned "Purchases to Meta" on, its Meta event ID
+ * (_ancrm_event_id: the browser's Purchase and the CRM's server send share it)
+ * and the buyer's answer about marketing cookies.
  *
  * @package AutomateNexus\CRM
  */
@@ -15,6 +16,7 @@
 namespace AutomateNexus\CRM\Woo;
 
 use AutomateNexus\CRM\Connection;
+use AutomateNexus\CRM\Consent;
 use AutomateNexus\CRM\Log;
 use AutomateNexus\CRM\Pixel;
 use AutomateNexus\CRM\Queue;
@@ -201,7 +203,6 @@ final class Orders {
 				if ( ! self::is_sendable( $order ) ) {
 					continue;
 				}
-				self::ensure_event_id( $order );
 				if ( $order->is_paid() || $order->get_date_paid() ) {
 					Carts::order_paid( $order );
 				}
@@ -302,7 +303,9 @@ final class Orders {
 	}
 
 	/**
-	 * At checkout: the order's Meta event ID, the visit and Meta's browser cookies, and the cart it came from.
+	 * At checkout: the visit and the cart it came from; and, when the owner turned "Purchases to
+	 * Meta" on, the order's Meta event ID and the buyer's answer for Meta (with Meta's browser
+	 * cookies only when they said yes).
 	 *
 	 * @param \WC_Order $order The order being made.
 	 * @return void
@@ -311,22 +314,30 @@ final class Orders {
 		if ( ! $order instanceof \WC_Order ) {
 			return;
 		}
-		if ( ! $order->get_meta( Order_Payload::META_EVENT_ID ) ) {
-			$order->update_meta_data( Order_Payload::META_EVENT_ID, Pixel::event_id() );
-		}
 		$visit = Visit::current();
-		if ( Settings::tool( 'capture' ) && ! Visit::is_empty( $visit ) ) {
+		if ( ! Visit::is_empty( $visit ) ) {
 			$order->update_meta_data( Order_Payload::META_VISIT, Visit::to_kept( $visit ) );
+		} else {
+			// The block checkout stamps its draft when the page opens: a no given since then wins.
+			$order->delete_meta_data( Order_Payload::META_VISIT );
 		}
-		$browser = Visit::browser( $visit );
-		$order->update_meta_data(
-			Order_Payload::META_BROWSER,
-			array(
-				'fbp'     => $browser['fbp'],
-				'fbc'     => $browser['fbc'],
-				'consent' => $browser['consent'],
-			)
-		);
+		if ( Settings::tool( 'meta_purchases' ) ) {
+			if ( ! $order->get_meta( Order_Payload::META_EVENT_ID ) ) {
+				$order->update_meta_data( Order_Payload::META_EVENT_ID, Pixel::event_id() );
+			}
+			$browser = Visit::browser( $visit, Consent::for_meta( true, (string) $order->get_billing_country() ) );
+			$order->update_meta_data(
+				Order_Payload::META_BROWSER,
+				array(
+					'fbp'     => $browser['fbp'],
+					'fbc'     => $browser['fbc'],
+					'consent' => $browser['consent'],
+					'rule'    => Order_Payload::BROWSER_RULE,
+				)
+			);
+		} else {
+			$order->delete_meta_data( Order_Payload::META_BROWSER );
+		}
 		$cart_key = Carts::session_cart_key();
 		if ( '' !== $cart_key ) {
 			$order->update_meta_data( self::META_CART_KEY, $cart_key );
@@ -337,13 +348,13 @@ final class Orders {
 	}
 
 	/**
-	 * Gives an order its Meta event ID if it has none (an order made in the admin).
+	 * Gives an order its Meta event ID if it has none, when the owner turned "Purchases to Meta" on.
 	 *
 	 * @param \WC_Order $order The order.
 	 * @return void
 	 */
 	public static function ensure_event_id( \WC_Order $order ) {
-		if ( $order->get_meta( Order_Payload::META_EVENT_ID ) ) {
+		if ( ! Settings::tool( 'meta_purchases' ) || $order->get_meta( Order_Payload::META_EVENT_ID ) ) {
 			return;
 		}
 		self::save_own_meta( $order, array( Order_Payload::META_EVENT_ID => Pixel::event_id() ) );

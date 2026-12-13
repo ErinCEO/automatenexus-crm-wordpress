@@ -267,17 +267,17 @@ final class Admin {
 	public static function save_store() {
 		self::check( 'ancrm_save_store', 'manage_woocommerce' );
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- checked in self::check().
-		$store                   = Settings::store();
-		$store['sync']           = array(
+		$store                 = Settings::store();
+		$store['sync']         = array(
 			'customers' => ! empty( $_POST['sync_customers'] ),
 			'orders'    => ! empty( $_POST['sync_orders'] ),
 			'carts'     => ! empty( $_POST['sync_carts'] ),
 		);
-		$store['cart_minutes']   = isset( $_POST['cart_minutes'] ) ? absint( $_POST['cart_minutes'] ) : 60;
-		$store['meta_purchases'] = isset( $_POST['meta_purchases'] ) && 'other' === $_POST['meta_purchases'] ? 'other' : 'crm';
-		$buyer                   = isset( $_POST['buyer_tags'] ) && is_array( $_POST['buyer_tags'] ) ? map_deep( wp_unslash( $_POST['buyer_tags'] ), 'sanitize_text_field' ) : array();
-		$cart                    = isset( $_POST['cart_tags'] ) && is_array( $_POST['cart_tags'] ) ? map_deep( wp_unslash( $_POST['cart_tags'] ), 'sanitize_text_field' ) : array();
-		$range                   = isset( $_POST['history_range'] ) ? sanitize_key( wp_unslash( $_POST['history_range'] ) ) : '';
+		$store['cart_minutes'] = isset( $_POST['cart_minutes'] ) ? absint( $_POST['cart_minutes'] ) : 60;
+		$to_meta               = ! empty( $_POST['meta_purchases'] );
+		$buyer                 = isset( $_POST['buyer_tags'] ) && is_array( $_POST['buyer_tags'] ) ? map_deep( wp_unslash( $_POST['buyer_tags'] ), 'sanitize_text_field' ) : array();
+		$cart                  = isset( $_POST['cart_tags'] ) && is_array( $_POST['cart_tags'] ) ? map_deep( wp_unslash( $_POST['cart_tags'] ), 'sanitize_text_field' ) : array();
+		$range                 = isset( $_POST['history_range'] ) ? sanitize_key( wp_unslash( $_POST['history_range'] ) ) : '';
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
 		$minutes_given       = $store['cart_minutes'];
@@ -289,6 +289,7 @@ final class Admin {
 			Woo\History::set_range( $range );
 		}
 
+		Settings::save_tools( array_merge( Settings::tools(), array( 'meta_purchases' => $to_meta ) ) );
 		$sent = Settings::save_store( $store );
 		$kept = Settings::store();
 		if ( $kept['cart_minutes'] !== $minutes_given ) {
@@ -320,6 +321,7 @@ final class Admin {
 			'chat_pages' => $pages,
 			'pixel'      => ! empty( $_POST['pixel'] ),
 			'capture'    => ! empty( $_POST['capture'] ),
+			'meta_leads' => ! empty( $_POST['meta_leads'] ),
 		);
 		// phpcs:enable WordPress.Security.NonceVerification.Missing
 
@@ -335,7 +337,7 @@ final class Admin {
 		}
 		$tools['forms_off'] = array_values( $off );
 
-		Settings::save_tools( $tools );
+		Settings::save_tools( array_merge( Settings::tools(), $tools ) );
 
 		if ( 'pages' === $tools['chat_where'] && $tools['chat'] && ! Settings::tool( 'chat_pages' ) ) {
 			self::flash( 'warning', __( 'Saved. Choose at least one page for the chat, or show it on every page.', 'automatenexus-crm' ) );
@@ -422,5 +424,69 @@ final class Admin {
 			),
 			'ancrm_retry_' . (int) $id
 		);
+	}
+
+	/**
+	 * The CRM's own Meta screen, where the workspace connects Meta.
+	 *
+	 * @return string
+	 */
+	public static function meta_in_crm() {
+		return Endpoints::page( '/settings/integrations/meta-conversions' );
+	}
+
+	/**
+	 * Where to add the WP Consent API plugin, '' for someone who cannot add plugins.
+	 *
+	 * @return string
+	 */
+	public static function consent_api_install() {
+		if ( ! current_user_can( 'install_plugins' ) ) {
+			return '';
+		}
+		return add_query_arg(
+			array(
+				's'    => 'wp-consent-api',
+				'tab'  => 'search',
+				'type' => 'term',
+			),
+			self_admin_url( 'plugin-install.php' )
+		);
+	}
+
+	/**
+	 * What visitors' cookie answers do to purchases or leads sent to Meta, on this site as it is now.
+	 *
+	 * @param string $what purchases or leads.
+	 * @return string
+	 */
+	public static function meta_consent_sentence( $what ) {
+		$leads = 'leads' === $what;
+		$name  = Consent::cookie_plugin_name();
+		if ( Consent::asks() && ! Consent::has_cookie_plugin() ) {
+			return $leads
+				/* translators: %s: a cookie plugin's name, such as "Complianz". */
+				? sprintf( __( '%s is on this site, but its answers cannot be read, so no lead goes to Meta and the CRM\'s forms and booking pages load no pixel. Add the "WP Consent API" plugin, which cookie plugins answer through.', 'automatenexus-crm' ), $name )
+				/* translators: %s: a cookie plugin's name, such as "Complianz". */
+				: sprintf( __( '%s is on this site, but its answers cannot be read, so no purchase goes to Meta. Add the "WP Consent API" plugin, which cookie plugins answer through.', 'automatenexus-crm' ), $name );
+		}
+		if ( Consent::has_cookie_plugin() ) {
+			if ( '' === $name ) {
+				$name = __( 'your cookie plugin', 'automatenexus-crm' );
+			}
+			return $leads
+				/* translators: %s: a cookie plugin's name, such as "Complianz". */
+				? sprintf( __( 'Visitors decide, through %s: only those who allowed marketing cookies are sent, then with Meta\'s browser cookies, their IP address and browser.', 'automatenexus-crm' ), $name )
+				/* translators: %s: a cookie plugin's name, such as "Complianz". */
+				: sprintf( __( 'Buyers decide, through %s: only those who allowed marketing cookies are sent, then with Meta\'s browser cookies, their IP address and browser.', 'automatenexus-crm' ), $name );
+		}
+		if ( Connection::pixel()['ask_in_europe'] ) {
+			return $leads
+				? __( 'There is no cookie plugin on this site to ask visitors, and the CRM asks visitors in Europe first, so no lead of your form plugins or the site chat goes to Meta; the CRM\'s forms and booking pages ask visitors in Europe themselves.', 'automatenexus-crm' )
+				: __( 'There is no cookie plugin on this site to ask buyers, and the CRM asks visitors in Europe first, so purchases from Europe do not go, and the others go without Meta\'s browser cookies, the IP address or the browser.', 'automatenexus-crm' );
+		}
+		return $leads
+			? __( 'There is no cookie plugin on this site to ask visitors, so entries go without Meta\'s browser cookies, the IP address or the browser, and the CRM\'s forms and booking pages load the pixel for every visitor.', 'automatenexus-crm' )
+			: __( 'There is no cookie plugin on this site to ask buyers, so purchases go without Meta\'s browser cookies, the IP address or the browser.', 'automatenexus-crm' );
 	}
 }

@@ -221,7 +221,6 @@ final class History {
 				if ( ! Orders::is_sendable( $order ) || $order->get_meta( Orders::META_SYNCED ) ) {
 					continue;
 				}
-				Orders::ensure_event_id( $order );
 				if ( Orders::queue( $order, 'order_import', true ) ) {
 					++$status['orders'];
 					if ( self::first_of_buyer( $order, $status['cutoff'] ) ) {

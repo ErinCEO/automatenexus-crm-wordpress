@@ -3,11 +3,11 @@
  *
  * Loads Meta's pixel (connect.facebook.net) and sends PageView and this page's
  * events (ViewContent, InitiateCheckout, Purchase with the order's event ID),
- * and AddToCart as products are added. Only when the visitor's cookie plugin
- * allows marketing cookies (WordPress Consent API); with no cookie plugin and
- * "ask visitors in Europe first" on in the CRM, not for a visitor whose device
- * is set to a European time zone. A pixel put on the page by someone else
- * first is left alone.
+ * and AddToCart as products are added. Only when the site's owner turned it on
+ * and, where a cookie plugin asks visitors, this one allowed marketing cookies;
+ * with no cookie plugin and "ask visitors in Europe first" on in the CRM, not
+ * for a visitor whose device is set to a European time zone. A pixel put on the
+ * page by someone else first is left alone.
  */
 ( function () {
 	'use strict';
@@ -20,15 +20,12 @@
 		return;
 	}
 
-	function cookiePluginDecides() {
-		return (
-			typeof window.wp_has_consent === 'function' &&
-			!! (
-				window.wp_consent_type ||
-				( window.consent_api && window.consent_api.consent_type )
-			)
-		);
-	}
+	const consent = window.ancrmConsent || {
+		answer() {
+			return 'denied';
+		},
+		onChange() {},
+	};
 
 	// The CRM's own rule (src/lib/metaPixel/pixel.ts, inEurope).
 	function inEurope() {
@@ -49,8 +46,9 @@
 	}
 
 	function allowed() {
-		if ( cookiePluginDecides() ) {
-			return window.wp_has_consent( 'marketing' );
+		const answer = consent.answer();
+		if ( answer !== 'unknown' ) {
+			return answer === 'granted';
 		}
 		return ! ( config.askInEurope && inEurope() );
 	}
@@ -76,7 +74,7 @@
 					'=([a-f0-9]{32})'
 			)
 		);
-		if ( ! config.pull || ! found || ! window.fetch ) {
+		if ( ! config.pull || ! found || ! window.fetch || ! allowed() ) {
 			return;
 		}
 		window
@@ -150,17 +148,21 @@
 		}
 	} );
 
+	/** Starts the pixel once it may run; a visitor who changes their mind stops it. */
+	function update() {
+		if ( ! allowed() ) {
+			if ( started ) {
+				window.fbq( 'consent', 'revoke' );
+			}
+		} else if ( started ) {
+			window.fbq( 'consent', 'grant' );
+		} else {
+			start();
+		}
+	}
+
 	if ( allowed() ) {
 		start();
-	} else {
-		document.addEventListener(
-			'wp_listen_for_consent_change',
-			function ( event ) {
-				const changed = event.detail || {};
-				if ( changed.marketing === 'allow' && allowed() ) {
-					start();
-				}
-			}
-		);
 	}
+	consent.onChange( update );
 } )();

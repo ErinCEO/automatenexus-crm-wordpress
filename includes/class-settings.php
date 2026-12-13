@@ -5,7 +5,9 @@
  * The store's settings are the contract's Settings: changed here, and a copy
  * sent to the CRM (the `settings` action), whose server-side rules read it.
  * The site tools (chat, pixel, visit capture, which forms of other plugins are
- * sent) stay on this site.
+ * sent) stay on this site. What may go to Meta through the CRM (purchases,
+ * leads) is off until the owner turns it on here: the CRM's copy of the
+ * settings never turns it on.
  *
  * @package AutomateNexus\CRM
  */
@@ -33,16 +35,15 @@ final class Settings {
 	 */
 	public static function store_defaults() {
 		return array(
-			'sync'           => array(
+			'sync'         => array(
 				'customers' => true,
 				'orders'    => true,
 				'carts'     => true,
 			),
-			'cart_minutes'   => 60,
-			'buyer_tags'     => array(),
-			'cart_tags'      => array(),
-			'meta_purchases' => 'crm',
-			'form_plugins'   => true,
+			'cart_minutes' => 60,
+			'buyer_tags'   => array(),
+			'cart_tags'    => array(),
+			'form_plugins' => true,
 		);
 	}
 
@@ -53,12 +54,14 @@ final class Settings {
 	 */
 	public static function tools_defaults() {
 		return array(
-			'chat'       => false,
-			'chat_where' => 'all',
-			'chat_pages' => array(),
-			'pixel'      => false,
-			'capture'    => false,
-			'forms_off'  => array(),
+			'chat'           => false,
+			'chat_where'     => 'all',
+			'chat_pages'     => array(),
+			'pixel'          => false,
+			'capture'        => false,
+			'meta_purchases' => false,
+			'meta_leads'     => false,
+			'forms_off'      => array(),
 		);
 	}
 
@@ -180,7 +183,8 @@ final class Settings {
 			'cart_minutes'   => (int) $store['cart_minutes'],
 			'buyer_tags'     => array_values( $store['buyer_tags'] ),
 			'cart_tags'      => array_values( $store['cart_tags'] ),
-			'meta_purchases' => $store['meta_purchases'],
+			// The contract's word for "the CRM sends none" is "other".
+			'meta_purchases' => self::tool( 'meta_purchases' ) ? 'crm' : 'other',
 			'form_plugins'   => (bool) $store['form_plugins'],
 		);
 	}
@@ -189,7 +193,8 @@ final class Settings {
 	 * What to do with the CRM's copy that hello returned: a site that has never
 	 * saved settings takes it (a site connected again keeps what it had); a
 	 * site whose settings differ sends its own, as this site is where they are
-	 * changed.
+	 * changed. Whether purchases go to Meta is never taken from the CRM: only
+	 * the owner turns that on, on this site.
 	 *
 	 * @param array $crm The CRM's copy.
 	 * @return void
@@ -198,16 +203,35 @@ final class Settings {
 		if ( false === get_option( self::STORE_OPTION, false ) ) {
 			update_option( self::STORE_OPTION, self::clean_store( $crm ) );
 			delete_option( self::DIRTY_OPTION );
-			return;
 		}
-		if ( self::clean_store( $crm ) !== self::store() ) {
+		$sends = isset( $crm['meta_purchases'] ) && 'other' === $crm['meta_purchases'] ? 'other' : 'crm';
+		if ( self::clean_store( $crm ) !== self::store() || self::for_crm()['meta_purchases'] !== $sends ) {
 			self::push();
 		}
 	}
 
 	/**
-	 * Sets "Purchases to Meta" to "Another plugin sends them" the first time
-	 * another Meta plugin is found on the site (the owner may set it back).
+	 * Turns off what the owner turned on for one workspace's Meta (the pixel, purchases and leads
+	 * to Meta): the site is now connected to another, which they have not said yes to.
+	 *
+	 * @return void
+	 */
+	public static function forget_meta() {
+		self::save_tools(
+			array_merge(
+				self::tools(),
+				array(
+					'pixel'          => false,
+					'meta_purchases' => false,
+					'meta_leads'     => false,
+				)
+			)
+		);
+	}
+
+	/**
+	 * Turns "Purchases to Meta" off the first time another Meta plugin is found
+	 * on the site (the owner may turn it on again).
 	 *
 	 * @return void
 	 */
@@ -220,10 +244,9 @@ final class Settings {
 			return;
 		}
 		update_option( self::META_AUTO, $other['slug'], false );
-		$store = self::store();
-		if ( 'other' !== $store['meta_purchases'] ) {
-			$store['meta_purchases'] = 'other';
-			self::save_store( $store );
+		if ( self::tool( 'meta_purchases' ) ) {
+			self::save_tools( array_merge( self::tools(), array( 'meta_purchases' => false ) ) );
+			self::push();
 		}
 	}
 
@@ -243,16 +266,15 @@ final class Settings {
 		$minutes  = isset( $raw['cart_minutes'] ) && is_numeric( $raw['cart_minutes'] ) ? (int) round( (float) $raw['cart_minutes'] ) : 60;
 
 		return array(
-			'sync'           => array(
+			'sync'         => array(
 				'customers' => $flag( isset( $sync['customers'] ) ? $sync['customers'] : null, $defaults['sync']['customers'] ),
 				'orders'    => $flag( isset( $sync['orders'] ) ? $sync['orders'] : null, $defaults['sync']['orders'] ),
 				'carts'     => $flag( isset( $sync['carts'] ) ? $sync['carts'] : null, $defaults['sync']['carts'] ),
 			),
-			'cart_minutes'   => min( 1440, max( 15, $minutes ) ),
-			'buyer_tags'     => self::clean_tag_refs( isset( $raw['buyer_tags'] ) ? $raw['buyer_tags'] : array() ),
-			'cart_tags'      => self::clean_tag_refs( isset( $raw['cart_tags'] ) ? $raw['cart_tags'] : array() ),
-			'meta_purchases' => isset( $raw['meta_purchases'] ) && 'other' === $raw['meta_purchases'] ? 'other' : 'crm',
-			'form_plugins'   => $flag( isset( $raw['form_plugins'] ) ? $raw['form_plugins'] : null, $defaults['form_plugins'] ),
+			'cart_minutes' => min( 1440, max( 15, $minutes ) ),
+			'buyer_tags'   => self::clean_tag_refs( isset( $raw['buyer_tags'] ) ? $raw['buyer_tags'] : array() ),
+			'cart_tags'    => self::clean_tag_refs( isset( $raw['cart_tags'] ) ? $raw['cart_tags'] : array() ),
+			'form_plugins' => $flag( isset( $raw['form_plugins'] ) ? $raw['form_plugins'] : null, $defaults['form_plugins'] ),
 		);
 	}
 
@@ -270,12 +292,15 @@ final class Settings {
 		$forms    = array_values( array_unique( array_filter( array_map( array( __CLASS__, 'clean_form_key' ), $forms ) ) ) );
 
 		return array(
-			'chat'       => isset( $raw['chat'] ) ? (bool) $raw['chat'] : $defaults['chat'],
-			'chat_where' => isset( $raw['chat_where'] ) && 'pages' === $raw['chat_where'] ? 'pages' : 'all',
-			'chat_pages' => array_values( array_unique( array_filter( array_map( 'absint', $pages ) ) ) ),
-			'pixel'      => isset( $raw['pixel'] ) ? (bool) $raw['pixel'] : $defaults['pixel'],
-			'capture'    => isset( $raw['capture'] ) ? (bool) $raw['capture'] : $defaults['capture'],
-			'forms_off'  => array_slice( $forms, 0, 500 ),
+			'chat'           => isset( $raw['chat'] ) ? (bool) $raw['chat'] : $defaults['chat'],
+			'chat_where'     => isset( $raw['chat_where'] ) && 'pages' === $raw['chat_where'] ? 'pages' : 'all',
+			'chat_pages'     => array_values( array_unique( array_filter( array_map( 'absint', $pages ) ) ) ),
+			'pixel'          => isset( $raw['pixel'] ) ? (bool) $raw['pixel'] : $defaults['pixel'],
+			'capture'        => isset( $raw['capture'] ) ? (bool) $raw['capture'] : $defaults['capture'],
+			// Only a yes kept as one counts (an older build kept the word "crm" without asking).
+			'meta_purchases' => isset( $raw['meta_purchases'] ) && true === $raw['meta_purchases'],
+			'meta_leads'     => isset( $raw['meta_leads'] ) && true === $raw['meta_leads'],
+			'forms_off'      => array_slice( $forms, 0, 500 ),
 		);
 	}
 

@@ -159,10 +159,7 @@ final class OrdersTest extends Test_Case {
 
 		$this->assertSame( array( 'landing_page', 'referrer', 'first_seen_at', 'utm', 'click_ids' ), array_keys( $data['visit'] ) );
 		$this->assertSame( array( 'event_id', 'fbp', 'fbc', 'consent', 'ip', 'user_agent', 'page_url' ), array_keys( $data['meta'] ) );
-		$this->assertMatchesRegularExpression( '/^ancrm_[0-9a-f]{32}$/', $data['meta']['event_id'] );
-		$this->assertSame( $data['meta']['event_id'], wc_get_order( $order->get_id() )->get_meta( Order_Payload::META_EVENT_ID ), 'The event ID is kept on the order.' );
-		$this->assertSame( 'unknown', $data['meta']['consent'] );
-		$this->assertStringContainsString( 'order-received', $data['meta']['page_url'] );
+		$this->assertSame( 'denied', $data['meta']['consent'], 'Purchases to Meta is off (ConsentTest has it on).' );
 
 		// The JSON the CRM reads: empty visit tags are objects, not lists.
 		$raw = Stub_CRM::last( 'events' )['raw'];
@@ -289,7 +286,7 @@ final class OrdersTest extends Test_Case {
 		$this->assertNotSame( $events[0]['id'], $events[1]['id'] );
 	}
 
-	public function test_the_checkout_stamp_keeps_the_visit_and_metas_cookies() {
+	public function test_the_checkout_stamp_keeps_the_visit() {
 		Settings::save_tools( array_merge( Settings::tools(), array( 'capture' => true ) ) );
 		$_COOKIE['ancrm_visit'] = wp_json_encode(
 			array(
@@ -307,11 +304,10 @@ final class OrdersTest extends Test_Case {
 				),
 			)
 		);
-		$_COOKIE['_fbp']        = 'fb.1.1700000000000.1234567890';
-		$order                  = $this->order();
+		$order = $this->order();
 		Orders::stamp( $order );
 		$order->save();
-		unset( $_COOKIE['ancrm_visit'], $_COOKIE['_fbp'] );
+		unset( $_COOKIE['ancrm_visit'] );
 		$order->payment_complete();
 		Orders::flush();
 		Sender::run();
@@ -330,8 +326,6 @@ final class OrdersTest extends Test_Case {
 			),
 			$data['visit']
 		);
-		$this->assertSame( 'fb.1.1700000000000.1234567890', $data['meta']['fbp'] );
-		$this->assertSame( 'fb.1.' . strtotime( '2026-10-20T08:00:00Z' ) * 1000 . '.IwAR123', $data['meta']['fbc'] );
 	}
 
 	public function test_registered_customers_go_as_people_and_staff_do_not() {

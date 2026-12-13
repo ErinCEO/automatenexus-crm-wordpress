@@ -136,7 +136,14 @@ final class Pixel {
 	 */
 	public static function consent_sentence( $short ) {
 		$name = Consent::cookie_plugin_name();
-		if ( Consent::has_cookie_plugin() || '' !== $name ) {
+		if ( Consent::asks() && ! Consent::has_cookie_plugin() ) {
+			return $short
+				/* translators: %s: a cookie plugin's name, such as "Complianz". */
+				? sprintf( __( 'waits: %s gives no answer it can read', 'automatenexus-crm' ), $name )
+				/* translators: %s: a cookie plugin's name, such as "Complianz". */
+				: sprintf( __( '%s is on this site, but its answer cannot be read, so the pixel does not load. Add the "WP Consent API" plugin, which cookie plugins answer through.', 'automatenexus-crm' ), $name );
+		}
+		if ( Consent::has_cookie_plugin() ) {
 			if ( '' !== $name ) {
 				/* translators: %s: a cookie plugin's name, such as "Complianz". */
 				return $short ? sprintf( __( 'asks %s before it loads', 'automatenexus-crm' ), $name ) : sprintf( __( 'Your cookie plugin (%s) decides. No answer, no pixel.', 'automatenexus-crm' ), $name );
@@ -162,7 +169,7 @@ final class Pixel {
 		}
 		$pixel = Connection::pixel();
 		$woo   = class_exists( 'WooCommerce' );
-		wp_enqueue_script( 'ancrm-pixel', ANCRM_URL . 'assets/js/pixel.js', array(), ANCRM_VERSION, array( 'in_footer' => true ) );
+		wp_enqueue_script( 'ancrm-pixel', ANCRM_URL . 'assets/js/pixel.js', array( Consent::SCRIPT ), ANCRM_VERSION, array( 'in_footer' => true ) );
 		wp_add_inline_script(
 			'ancrm-pixel',
 			'window.ancrmPixel = ' . wp_json_encode(
@@ -185,7 +192,7 @@ final class Pixel {
 	 * @return void
 	 */
 	public static function queue_event( array $event ) {
-		if ( ! function_exists( 'WC' ) || ! WC()->session ) {
+		if ( ! function_exists( 'WC' ) || ! WC()->session || 'denied' === Consent::state( 'marketing' ) ) {
 			return;
 		}
 		$events   = (array) WC()->session->get( self::SESSION_KEY, array() );

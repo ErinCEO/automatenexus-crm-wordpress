@@ -113,7 +113,7 @@ final class AdminTest extends Test_Case {
 			'sync_orders'    => '1',
 			'sync_carts'     => '1',
 			'cart_minutes'   => '45',
-			'meta_purchases' => 'other',
+			'meta_purchases' => '1',
 			'buyer_tags'     => array( Stub_CRM::TAG_ID, 'Bloom shop' ),
 			'cart_tags'      => array( 'Abandoned cart' ),
 			'history_range'  => '12m',
@@ -124,19 +124,58 @@ final class AdminTest extends Test_Case {
 		$this->assertFalse( $store['sync']['customers'] );
 		$this->assertTrue( $store['sync']['orders'] );
 		$this->assertSame( 45, $store['cart_minutes'] );
-		$this->assertSame( 'other', $store['meta_purchases'] );
+		$this->assertTrue( Settings::tool( 'meta_purchases' ) );
+		$this->assertSame( 'crm', Stub_CRM::last( 'settings' )['body']['settings']['meta_purchases'] );
 		$this->assertSame( array( Stub_CRM::TAG_ID, '00000000-0000-4000-8000-000000000001' ), $store['buyer_tags'] );
 		$this->assertSame( '12m', \AutomateNexus\CRM\Woo\History::range() );
 		$this->assertSame( 45, Stub_CRM::last( 'settings' )['body']['settings']['cart_minutes'] );
 	}
 
+	public function test_purchases_to_meta_is_off_on_the_store_screen_until_ticked_and_off_again_when_not() {
+		$this->connect();
+		$html = $this->screen( 'store' );
+		$this->assertMatchesRegularExpression( '/<input type="checkbox" role="switch" name="meta_purchases" value="1"\s*>/', $html );
+		$this->assertStringContainsString( 'Off, nothing of an order goes to Meta.', $html );
+		Settings::save_tools( array_merge( Settings::tools(), array( 'meta_purchases' => true, 'meta_leads' => true ) ) );
+		$this->assertMatchesRegularExpression( '/name="meta_purchases" value="1"\s+checked=/', $this->screen( 'store' ) );
+
+		$_POST    = array( 'sync_orders' => '1' );
+		$_REQUEST = array( '_wpnonce' => wp_create_nonce( 'ancrm_save_store' ) );
+		$this->redirect_of( array( Admin::class, 'save_store' ) );
+		$this->assertFalse( Settings::tool( 'meta_purchases' ) );
+		$this->assertTrue( Settings::tool( 'meta_leads' ), 'The other screen\'s switch stays.' );
+		$this->assertSame( 'other', Stub_CRM::last( 'settings' )['body']['settings']['meta_purchases'] );
+	}
+
+	public function test_the_meta_boxes_say_what_is_missing_and_where_to_get_it() {
+		$this->connect();
+		$remote                      = Connection::remote();
+		$remote['pixel']['pixel_id'] = '';
+		update_option( Connection::REMOTE_OPTION, $remote );
+		foreach ( array( 'overview', 'store', 'tools' ) as $tab ) {
+			$html = $this->screen( $tab );
+			$this->assertStringContainsString( 'https://crm.test/settings/integrations/meta-conversions', $html, $tab );
+			$this->assertStringContainsString( 'Connect Meta in the CRM', $html, $tab );
+		}
+		$this->assertStringContainsString( 'Meta is not connected in the CRM yet, so nothing goes until it is.', $this->screen( 'store' ) );
+
+		$this->connect();
+		update_option( 'active_plugins', array( 'cookie-law-info/cookie-law-info.php' ) );
+		$store = $this->screen( 'store' );
+		$this->assertStringContainsString( 'CookieYes is on this site, but its answers cannot be read, so no purchase goes to Meta.', $store );
+		$this->assertStringContainsString( 'plugin-install.php?s=wp-consent-api', $store );
+		$this->assertStringContainsString( 'Add WP Consent API', $this->screen( 'tools' ) );
+	}
+
 	public function test_saving_site_tools() {
 		$this->connect();
+		Settings::save_tools( array_merge( Settings::tools(), array( 'meta_purchases' => true ) ) );
 		$_POST    = array(
 			'chat'        => '1',
 			'chat_where'  => 'pages',
 			'chat_pages'  => array( '12', 'x' ),
 			'capture'     => '1',
+			'meta_leads'  => '1',
 			'forms_shown' => array( 'cf7:1', 'cf7:2' ),
 			'forms_on'    => array( 'cf7:1' ),
 		);
@@ -147,6 +186,8 @@ final class AdminTest extends Test_Case {
 		$this->assertSame( 'pages', $tools['chat_where'] );
 		$this->assertSame( array( 12 ), $tools['chat_pages'] );
 		$this->assertFalse( $tools['pixel'] );
+		$this->assertTrue( $tools['meta_leads'] );
+		$this->assertTrue( $tools['meta_purchases'], 'The store screen\'s switch stays.' );
 		$this->assertSame( array( 'cf7:2' ), $tools['forms_off'] );
 	}
 

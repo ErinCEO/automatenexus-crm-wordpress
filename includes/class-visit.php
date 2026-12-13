@@ -3,8 +3,8 @@
  * Ad and visit capture: the first page of a visit, where the visitor came
  * from, and the ad click and campaign tags they arrived with, kept 90 days in
  * this site's own cookie (assets/js/visit.js writes it; with a cookie plugin,
- * only once the visitor says yes) and sent with orders, carts and form
- * entries.
+ * only once the visitor says yes, and it is removed when they say no) and sent
+ * with orders, carts and form entries.
  *
  * @package AutomateNexus\CRM
  */
@@ -44,7 +44,7 @@ final class Visit {
 		if ( ! Connection::is_connected() || ! Settings::tool( 'capture' ) ) {
 			return;
 		}
-		wp_enqueue_script( 'ancrm-visit', ANCRM_URL . 'assets/js/visit.js', array(), ANCRM_VERSION, array( 'in_footer' => true ) );
+		wp_enqueue_script( 'ancrm-visit', ANCRM_URL . 'assets/js/visit.js', array( Consent::SCRIPT ), ANCRM_VERSION, array( 'in_footer' => true ) );
 		wp_add_inline_script(
 			'ancrm-visit',
 			'window.ancrmVisit = ' . wp_json_encode(
@@ -60,11 +60,15 @@ final class Visit {
 	}
 
 	/**
-	 * The visit as the contract sends it, from the cookie.
+	 * The visit as the contract sends it, from the cookie: empty while visit capture is off, and
+	 * for a visitor who does not allow marketing cookies (any more).
 	 *
 	 * @return array{landing_page:string,referrer:string,first_seen_at:?string,utm:object,click_ids:object}
 	 */
 	public static function current() {
+		if ( ! Settings::tool( 'capture' ) || 'denied' === Consent::state( 'marketing' ) ) {
+			return self::clean( array() );
+		}
 		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON, decoded here; clean() keeps only known fields, each sanitized.
 		$raw = isset( $_COOKIE[ self::COOKIE ] ) ? (string) wp_unslash( $_COOKIE[ self::COOKIE ] ) : '';
 		if ( '' === $raw || strlen( $raw ) > 4096 ) {
@@ -146,13 +150,23 @@ final class Visit {
 	}
 
 	/**
-	 * What the browser tells Meta and the CRM: Meta's cookies, the answer to the
-	 * cookie question, the visitor's address and browser.
+	 * What says to Meta which browser this is (Meta's cookies, the visitor's address and browser),
+	 * with the answer for Meta. Nothing of it is read unless the visitor said yes.
 	 *
-	 * @param array $visit The visit (its fbclid makes fbc when Meta's own cookie is not there).
+	 * @param array  $visit  The visit (its fbclid makes fbc when Meta's own cookie is not there).
+	 * @param string $answer What Consent::for_meta() said.
 	 * @return array{fbp:string,fbc:string,consent:string,ip:string,user_agent:string}
 	 */
-	public static function browser( array $visit ) {
+	public static function browser( array $visit, $answer ) {
+		if ( 'granted' !== $answer ) {
+			return array(
+				'fbp'        => '',
+				'fbc'        => '',
+				'consent'    => 'unknown' === $answer ? 'unknown' : 'denied',
+				'ip'         => '',
+				'user_agent' => '',
+			);
+		}
 		$fbp = isset( $_COOKIE['_fbp'] ) ? sanitize_text_field( wp_unslash( $_COOKIE['_fbp'] ) ) : '';
 		$fbc = isset( $_COOKIE['_fbc'] ) ? sanitize_text_field( wp_unslash( $_COOKIE['_fbc'] ) ) : '';
 		if ( ! preg_match( '/^fb\.\d\.\d+\.\d+$/', $fbp ) ) {
@@ -170,10 +184,47 @@ final class Visit {
 		return array(
 			'fbp'        => $fbp,
 			'fbc'        => $fbc,
-			'consent'    => Consent::state( 'marketing' ),
+			'consent'    => 'granted',
 			'ip'         => self::ip(),
 			'user_agent' => mb_substr( $agent, 0, 512 ),
 		);
+	}
+
+	/**
+	 * A page's address without a WooCommerce order's key, which opens the order to whoever has it.
+	 *
+	 * @param string $url The address.
+	 * @return string
+	 */
+	public static function without_order_key( $url ) {
+		$query = (string) wp_parse_url( $url, PHP_URL_QUERY );
+		if ( '' === $query ) {
+			return $url;
+		}
+		parse_str( $query, $args );
+		return isset( $args['key'] ) && is_string( $args['key'] ) && 0 === strpos( $args['key'], 'wc_order_' ) ? remove_query_arg( 'key', $url ) : $url;
+	}
+
+	/**
+	 * A page's address without the ad click and campaign tags the visitor arrived with.
+	 *
+	 * @param string $url The address.
+	 * @return string
+	 */
+	public static function without_tags( $url ) {
+		$query = (string) wp_parse_url( $url, PHP_URL_QUERY );
+		if ( '' === $query ) {
+			return $url;
+		}
+		parse_str( $query, $args );
+		$tags = array();
+		foreach ( array_keys( $args ) as $key ) {
+			$key = (string) $key;
+			if ( in_array( $key, self::CLICK_IDS, true ) || 0 === strpos( $key, 'utm_' ) ) {
+				$tags[] = $key;
+			}
+		}
+		return $tags ? remove_query_arg( $tags, $url ) : $url;
 	}
 
 	/**

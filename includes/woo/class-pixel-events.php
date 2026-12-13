@@ -2,8 +2,9 @@
 /**
  * The store's events for the workspace's Meta pixel: ViewContent on a
  * product, AddToCart, InitiateCheckout at checkout, and Purchase on the
- * thank-you page, once per order, with the order's event ID (the CRM sends
- * the same purchase from its server with the same ID, and Meta keeps one).
+ * thank-you page when "Purchases to Meta" is on, once per order, with the
+ * order's event ID (the CRM sends the same purchase with the same ID, and Meta
+ * keeps one).
  *
  * @package AutomateNexus\CRM
  */
@@ -126,12 +127,12 @@ final class Pixel_Events {
 	}
 
 	/**
-	 * The thank-you page's Purchase, once per paid order, when the CRM sends purchases.
+	 * The thank-you page's Purchase, once per paid order, when the owner turned "Purchases to Meta" on.
 	 *
 	 * @return array|null
 	 */
 	private static function purchase() {
-		if ( 'crm' !== Settings::get( 'meta_purchases' ) ) {
+		if ( ! Settings::tool( 'meta_purchases' ) ) {
 			return null;
 		}
 		global $wp;
