@@ -7,8 +7,9 @@
  * with orders, carts and form entries, so a sale or lead is credited to the ad
  * in the CRM.
  *
- * With a cookie plugin that speaks the WordPress Consent API, the cookie is
- * written only once the visitor allows marketing cookies.
+ * Only when the site's owner turned it on. With a cookie plugin, the cookie is
+ * written only once the visitor allows marketing cookies, and removed when they
+ * no longer do.
  */
 ( function () {
 	'use strict';
@@ -84,54 +85,46 @@
 		};
 	}
 
-	function cookiePluginDecides() {
-		return (
-			typeof window.wp_has_consent === 'function' &&
-			!! (
-				window.wp_consent_type ||
-				( window.consent_api && window.consent_api.consent_type )
-			)
-		);
-	}
-
-	function allowed() {
-		return ! cookiePluginDecides() || window.wp_has_consent( 'marketing' );
-	}
-
-	const kept = read();
+	const consent = window.ancrmConsent || {
+		answer() {
+			return 'denied';
+		},
+		onChange() {},
+	};
 	const now = thisVisit();
-	if ( kept && ! now.tagged ) {
-		return;
-	}
+	let written = false;
 
-	function write() {
-		const value = encodeURIComponent( JSON.stringify( now.visit ) );
-		let cookie =
-			name +
-			'=' +
-			value +
+	function attributes( seconds ) {
+		return (
 			'; Max-Age=' +
-			days * 86400 +
+			seconds +
 			'; Path=' +
 			( config.path || '/' ) +
-			'; SameSite=Lax';
-		if ( config.secure ) {
-			cookie += '; Secure';
-		}
-		document.cookie = cookie;
-	}
-
-	if ( allowed() ) {
-		write();
-	} else {
-		document.addEventListener(
-			'wp_listen_for_consent_change',
-			function ( event ) {
-				const changed = event.detail || {};
-				if ( changed.marketing === 'allow' ) {
-					write();
-				}
-			}
+			'; SameSite=Lax' +
+			( config.secure ? '; Secure' : '' )
 		);
 	}
+
+	/** Keeps the visit while the visitor may be remembered, and forgets it when not. */
+	function update() {
+		if ( consent.answer() === 'denied' ) {
+			if ( read() ) {
+				document.cookie = name + '=' + attributes( 0 );
+			}
+			written = false;
+			return;
+		}
+		if ( written || ( read() && ! now.tagged ) ) {
+			return;
+		}
+		written = true;
+		document.cookie =
+			name +
+			'=' +
+			encodeURIComponent( JSON.stringify( now.visit ) ) +
+			attributes( days * 86400 );
+	}
+
+	update();
+	consent.onChange( update );
 } )();

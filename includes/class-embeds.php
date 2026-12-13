@@ -5,11 +5,11 @@
  * what the block editor asks for (the workspace's forms and booking pages).
  *
  * On the page each is a frame of the CRM's own public page, inline or behind
- * a button. assets/js/embed.js passes the visit on to it (the host page's ad
- * click and utm tags, the page itself as ax_page and where the visitor came
- * from as ax_ref, as the CRM's own embed code does) and fits the frame to the
- * height the page posts (form:height, booking:height), from the CRM's origin
- * only.
+ * a button. assets/js/embed.js tells it the page it is on and whether Meta may
+ * hear of the visitor, passes the visit on to it when "Ad and visit capture" is
+ * on (the ad click, utm tags and where the visitor came from, as the CRM's own
+ * embed code does) and fits the frame to the height the page posts
+ * (form:height, booking:height), from the CRM's origin only.
  *
  * @package AutomateNexus\CRM
  */
@@ -70,14 +70,17 @@ final class Embeds {
 	 */
 	public static function register_assets() {
 		wp_register_style( 'ancrm-embed', ANCRM_URL . 'assets/css/embed.css', array(), ANCRM_VERSION );
-		wp_register_script( 'ancrm-embed', ANCRM_URL . 'assets/js/embed.js', array(), ANCRM_VERSION, array( 'in_footer' => true ) );
+		wp_register_script( 'ancrm-embed', ANCRM_URL . 'assets/js/embed.js', array( Consent::SCRIPT ), ANCRM_VERSION, array( 'in_footer' => true ) );
 		wp_add_inline_script(
 			'ancrm-embed',
 			'window.ancrmEmbed = ' . wp_json_encode(
 				array(
-					'origin' => Endpoints::app_origin(),
+					'origin'  => Endpoints::app_origin(),
+					// What the owner turned on in Site tools: leads to Meta, and ad and visit capture.
+					'leads'   => (bool) Settings::tool( 'meta_leads' ),
+					'capture' => (bool) Settings::tool( 'capture' ),
 					/* translators: Shown on a CRM form's close button. */
-					'close'  => __( 'Close', 'automatenexus-crm' ),
+					'close'   => __( 'Close', 'automatenexus-crm' ),
 				)
 			) . ';',
 			'before'
@@ -187,10 +190,11 @@ final class Embeds {
 		$display = 'button' === $atts['display'] ? 'button' : 'inline';
 		$width   = in_array( $atts['width'], array( 'full', 'wide', 'narrow' ), true ) ? $atts['width'] : 'full';
 		$corners = 'square' === $atts['corners'] ? 'square' : 'rounded';
-		$src     = 'form' === $kind ? Endpoints::form( strtolower( $ref ) ) : Endpoints::booking( $ref );
-		$title   = self::title_of( $kind, $ref );
-		$height  = 'form' === $kind ? 560 : 720;
-		$text    = trim( wp_strip_all_tags( (string) $atts['text'] ) );
+		// Without Meta as it stands in the page; the script says what this visitor answered, when leads go to Meta.
+		$src    = Endpoints::without_meta( 'form' === $kind ? Endpoints::form( strtolower( $ref ) ) : Endpoints::booking( $ref ) );
+		$title  = self::title_of( $kind, $ref );
+		$height = 'form' === $kind ? 560 : 720;
+		$text   = trim( wp_strip_all_tags( (string) $atts['text'] ) );
 		if ( '' === $text ) {
 			$text = 'form' === $kind ? __( 'Open the form', 'automatenexus-crm' ) : __( 'Book a time', 'automatenexus-crm' );
 		}
@@ -321,7 +325,8 @@ final class Embeds {
 			$out['forms'][] = array(
 				'id'   => $form['id'],
 				'name' => $form['name'],
-				'url'  => Endpoints::form( $form['id'] ),
+				// (shown in wp-admin: nothing there goes to Meta)
+				'url'  => Endpoints::without_meta( Endpoints::form( $form['id'] ) ),
 				'edit' => Endpoints::form_builder( $form['id'] ),
 			);
 		}
@@ -330,7 +335,7 @@ final class Embeds {
 				'id'   => $page['id'],
 				'slug' => $page['slug'],
 				'name' => $page['name'],
-				'url'  => Endpoints::booking( $page['slug'] ),
+				'url'  => Endpoints::without_meta( Endpoints::booking( $page['slug'] ) ),
 			);
 		}
 		return rest_ensure_response( $out );

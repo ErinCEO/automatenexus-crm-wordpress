@@ -1,7 +1,7 @@
 <?php
 /**
- * Site tools: site chat, the Meta pixel, ad and visit capture, and the forms
- * of other form plugins.
+ * Site tools: site chat, the Meta pixel, leads to Meta, ad and visit capture,
+ * and the forms of other form plugins.
  *
  * @package AutomateNexus\CRM
  *
@@ -10,6 +10,7 @@
 
 use AutomateNexus\CRM\Admin;
 use AutomateNexus\CRM\Connection;
+use AutomateNexus\CRM\Consent;
 use AutomateNexus\CRM\Endpoints;
 use AutomateNexus\CRM\Forms\Form_Plugins;
 use AutomateNexus\CRM\Pixel;
@@ -119,19 +120,57 @@ $ancrm_where = (string) ob_get_clean();
 		<h2><?php esc_html_e( 'Meta pixel', 'automatenexus-crm' ); ?></h2>
 		<?php $ancrm_switch( 'pixel', $ancrm_tools['pixel'], __( 'Load the workspace\'s pixel on this site', 'automatenexus-crm' ), $ancrm_pixel_ok ); ?>
 		<?php if ( '' === $ancrm_pixel['pixel_id'] ) : ?>
-			<p class="ancrm-muted"><?php esc_html_e( 'Connect Meta in the CRM (Settings, Integrations, Meta) to use its pixel here.', 'automatenexus-crm' ); ?></p>
+			<p class="ancrm-muted">
+				<?php esc_html_e( 'Meta is not connected in the CRM yet, so there is no pixel to load.', 'automatenexus-crm' ); ?>
+				<a href="<?php echo esc_url( Admin::meta_in_crm() ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Connect Meta in the CRM', 'automatenexus-crm' ); ?></a>
+			</p>
 		<?php elseif ( '' !== $ancrm_other['name'] ) : ?>
 			<?php /* translators: %s: a plugin's name, such as "PixelYourSite". */ ?>
 			<p class="ancrm-muted"><?php echo esc_html( sprintf( __( '%s already adds a pixel to this site, so this one stays off and nothing is counted twice.', 'automatenexus-crm' ), $ancrm_other['name'] ) ); ?></p>
 		<?php else : ?>
-			<p class="ancrm-muted"><?php echo esc_html( Pixel::dataset_label( $ancrm_pixel['pixel_id'] ) . '. ' . Pixel::consent_sentence( false ) ); ?></p>
+			<p class="ancrm-muted">
+				<?php echo esc_html( Pixel::dataset_label( $ancrm_pixel['pixel_id'] ) . '. ' . Pixel::consent_sentence( false ) ); ?>
+				<?php if ( Consent::asks() && ! Consent::has_cookie_plugin() && '' !== Admin::consent_api_install() ) : ?>
+					<a href="<?php echo esc_url( Admin::consent_api_install() ); ?>"><?php esc_html_e( 'Add WP Consent API', 'automatenexus-crm' ); ?></a>
+				<?php endif; ?>
+			</p>
+			<?php if ( class_exists( 'WooCommerce' ) ) : ?>
+				<p class="ancrm-muted">
+					<?php
+					printf(
+						/* translators: %s: a link to the WooCommerce screen's "Purchases to Meta". */
+						esc_html__( 'It counts purchases only while %s is on too.', 'automatenexus-crm' ),
+						'<a href="' . esc_url( Admin::url( 'store' ) . '#ancrm-purchases' ) . '">' . esc_html__( 'Purchases to Meta', 'automatenexus-crm' ) . '</a>'
+					);
+					?>
+				</p>
+			<?php endif; ?>
+		<?php endif; ?>
+	</div>
+
+	<div class="ancrm-box" id="ancrm-leads">
+		<h2><?php esc_html_e( 'Leads to Meta', 'automatenexus-crm' ); ?></h2>
+		<?php $ancrm_switch( 'meta_leads', $ancrm_tools['meta_leads'], __( 'Let the CRM send leads from this site to Meta (Facebook)', 'automatenexus-crm' ) ); ?>
+		<p class="ancrm-muted"><?php esc_html_e( 'On, the CRM tells Meta of each lead from this site\'s form plugins, the CRM\'s forms and booking pages and the site chat, with the email address, phone number and name in scrambled (hashed) form. Off, nothing of a lead goes to Meta, and the CRM\'s forms and booking pages load no pixel here.', 'automatenexus-crm' ); ?></p>
+		<?php if ( '' === $ancrm_pixel['pixel_id'] ) : ?>
+			<p class="ancrm-muted">
+				<?php esc_html_e( 'Meta is not connected in the CRM yet, so nothing goes until it is.', 'automatenexus-crm' ); ?>
+				<a href="<?php echo esc_url( Admin::meta_in_crm() ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Connect Meta in the CRM', 'automatenexus-crm' ); ?></a>
+			</p>
+		<?php else : ?>
+			<p class="ancrm-muted">
+				<?php echo esc_html( Admin::meta_consent_sentence( 'leads' ) ); ?>
+				<?php if ( Consent::asks() && ! Consent::has_cookie_plugin() && '' !== Admin::consent_api_install() ) : ?>
+					<a href="<?php echo esc_url( Admin::consent_api_install() ); ?>"><?php esc_html_e( 'Add WP Consent API', 'automatenexus-crm' ); ?></a>
+				<?php endif; ?>
+			</p>
 		<?php endif; ?>
 	</div>
 
 	<div class="ancrm-box">
 		<h2><?php esc_html_e( 'Ad and visit capture', 'automatenexus-crm' ); ?></h2>
 		<?php $ancrm_switch( 'capture', $ancrm_tools['capture'], __( 'Remember the ad and utm tags a visitor came from', 'automatenexus-crm' ) ); ?>
-		<p class="ancrm-muted"><?php esc_html_e( 'Kept in this site\'s own cookie for 90 days and sent with orders, carts and form entries, so a sale or lead is credited to the ad in the CRM. With a cookie plugin, only after the visitor says yes.', 'automatenexus-crm' ); ?></p>
+		<p class="ancrm-muted"><?php esc_html_e( 'Kept in this site\'s own cookie for 90 days and sent to the CRM with orders, carts and form entries, and with the CRM\'s forms and booking pages on this site, so a sale or lead is credited to the ad in the CRM. With a cookie plugin, only after the visitor says yes.', 'automatenexus-crm' ); ?></p>
 	</div>
 
 	<div class="ancrm-box">

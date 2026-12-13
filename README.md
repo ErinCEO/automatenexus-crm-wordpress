@@ -2,7 +2,7 @@
 
 The official plugin of [AutomateNexus CRM](https://automatenexuscrm.com/) (slug `automatenexus-crm`): it connects a
 WordPress site to a workspace of the CRM; puts the CRM's forms, booking pages and site chat on the site; adds the
-workspace's Meta pixel with consent; and sends WooCommerce customers, orders, refunds, abandoned carts and the
+workspace's Meta pixel with consent, when turned on; and sends WooCommerce customers, orders, refunds, abandoned carts and the
 entries of the site's other form plugins to the CRM. `readme.txt` is the WordPress.org listing.
 
 - `automatenexus-crm.php`, `includes/` the plugin (namespace `AutomateNexus\CRM`, prefix `ancrm_`)

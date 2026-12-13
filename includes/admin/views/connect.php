@@ -61,6 +61,13 @@ $ancrm_split = Connect::split_hosts();
 		<p><?php esc_html_e( 'Ask an administrator of this site to connect it.', 'automatenexus-crm' ); ?></p>
 	<?php endif; ?>
 	<p class="ancrm-muted">
+		<?php if ( class_exists( 'WooCommerce' ) ) : ?>
+			<?php esc_html_e( 'Once connected, this store\'s customers, orders (with those of the last 90 days), abandoned carts and the entries of your form plugins go to the CRM; each can be turned off. Nothing goes to Meta unless you turn it on.', 'automatenexus-crm' ); ?>
+		<?php else : ?>
+			<?php esc_html_e( 'Once connected, the entries of your form plugins go to the CRM; each form can be turned off. Nothing goes to Meta unless you turn it on.', 'automatenexus-crm' ); ?>
+		<?php endif; ?>
+	</p>
+	<p class="ancrm-muted">
 		<?php
 		printf(
 			/* translators: 1: a link "Start a free trial", 2: a link "Privacy policy". */

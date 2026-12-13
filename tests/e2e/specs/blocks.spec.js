@@ -4,7 +4,7 @@
  */
 const { test, expect } = require( '@playwright/test' );
 const path = require( 'path' );
-const { reset, connect } = require( '../helpers' );
+const { reset, connect, toolsOn } = require( '../helpers' );
 
 const shot = ( name ) => path.join( __dirname, '../.screens', name + '.png' );
 
@@ -105,6 +105,7 @@ async function insert( page, name ) {
 
 test( 'the CRM form block shows the real form in the editor and on the page', async ( {
 	page,
+	request,
 } ) => {
 	const canvas = await openEditor( page );
 	await insert( page, 'CRM form' );
@@ -118,7 +119,7 @@ test( 'the CRM form block shows the real form in the editor and on the page', as
 	const preview = block.locator( '.ancrm-block-frame iframe' );
 	await expect( preview ).toHaveAttribute(
 		'src',
-		`http://localhost:9123/form/${ FORM_ID }`
+		`http://localhost:9123/form/${ FORM_ID }?ax_consent=denied`
 	);
 	await expect(
 		canvas
@@ -149,28 +150,44 @@ test( 'the CRM form block shows the real form in the editor and on the page', as
 		booking.locator( '.ancrm-block-frame iframe' )
 	).toHaveAttribute(
 		'src',
-		'http://localhost:9123/book/consultation?embed=true'
+		'http://localhost:9123/book/consultation?embed=true&ax_consent=denied'
 	);
 
 	const link = await publish( page );
 
-	// A visitor from an ad: the frame gets the ad click, the campaign tags, the page and where they came from.
-	await page.goto(
+	// A visitor from an ad, on a site whose owner turned nothing on: the page they are on, and that Meta may not hear.
+	const fromAd =
 		link +
-			( link.includes( '?' ) ? '&' : '?' ) +
-			'utm_source=facebook&utm_campaign=spring&fbclid=IwAR_e2e'
-	);
+		( link.includes( '?' ) ? '&' : '?' ) +
+		'utm_source=facebook&utm_campaign=spring&fbclid=IwAR_e2e';
 	const frame = page
 		.locator( '.ancrm-embed--form iframe.ancrm-embed__frame' )
 		.first();
-	await expect( frame ).toHaveAttribute( 'src', /\/form\/5b1d0f7e/ );
-	const src = new URL( await frame.getAttribute( 'src' ) );
+	const open = async () => {
+		await page.goto( fromAd );
+		await expect( frame ).toHaveAttribute( 'src', /\/form\/5b1d0f7e/ );
+		return new URL( await frame.getAttribute( 'src' ) );
+	};
+	let src = await open();
+	expect( src.searchParams.get( 'ax_consent' ) ).toBe( 'denied' );
+	expect( src.searchParams.get( 'ax_page' ) ).toContain( '/' );
+	expect( src.toString() ).not.toMatch( /fbclid|utm_|ax_ref|IwAR/ );
+
+	// "Ad and visit capture" on: the ad click, the campaign tags and the page with them. Meta may still not hear.
+	await toolsOn( request, { capture: true } );
+	src = await open();
+	expect( src.searchParams.get( 'ax_consent' ) ).toBe( 'denied' );
 	expect( src.searchParams.get( 'fbclid' ) ).toBe( 'IwAR_e2e' );
 	expect( src.searchParams.get( 'utm_source' ) ).toBe( 'facebook' );
 	expect( src.searchParams.get( 'utm_campaign' ) ).toBe( 'spring' );
 	expect( src.searchParams.get( 'ax_page' ) ).toContain(
 		'utm_source=facebook'
 	);
+
+	// "Leads to Meta" on too, and no cookie plugin asks visitors here: the form's own rule.
+	await toolsOn( request, { capture: true, meta_leads: true } );
+	src = await open();
+	expect( src.searchParams.get( 'ax_consent' ) ).toBe( 'ask' );
 	await expect
 		.poll( async () => frame.evaluate( ( el ) => el.style.height ) )
 		.not.toBe( '560px' );

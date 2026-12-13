@@ -17,6 +17,7 @@
 namespace AutomateNexus\CRM\Woo;
 
 use AutomateNexus\CRM\Connection;
+use AutomateNexus\CRM\Consent;
 use AutomateNexus\CRM\Installer;
 use AutomateNexus\CRM\Log;
 use AutomateNexus\CRM\Queue;
@@ -311,7 +312,8 @@ final class Carts {
 			$has_visit = false;
 		}
 
-		if ( $has_visit || empty( $row->visit ) ) {
+		// A visit kept from earlier goes on, unless the shopper has said no since.
+		if ( $has_visit || empty( $row->visit ) || 'denied' === Consent::state( 'marketing' ) ) {
 			$data['visit'] = wp_json_encode( $visit );
 		}
 		// A name or phone already known is not blanked by an update that came without it.

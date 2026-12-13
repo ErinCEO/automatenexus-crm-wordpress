@@ -24,15 +24,15 @@ final class SiteTest extends Test_Case {
 	public function set_up() {
 		parent::set_up();
 		$this->connect();
-		Settings::save_tools( array_merge( Settings::tools(), array( 'pixel' => true, 'capture' => true ) ) );
+		Settings::save_tools( array_merge( Settings::tools(), array( 'pixel' => true, 'capture' => true, 'meta_purchases' => true ) ) );
 	}
 
 	public function test_a_form_shortcode_frames_the_crms_form_for_the_visit_pass() {
 		$html = do_shortcode( '[automatenexus_form id="' . Stub_CRM::FORM_ID . '"]' );
 		$this->assertStringContainsString( 'class="ancrm-embed ancrm-embed--form ancrm-embed--inline is-width-full is-corners-rounded"', $html );
-		$this->assertStringContainsString( 'data-ancrm-src="https://crm.test/form/' . Stub_CRM::FORM_ID . '"', $html );
+		$this->assertStringContainsString( 'data-ancrm-src="https://crm.test/form/' . Stub_CRM::FORM_ID . '?ax_consent=denied"', $html );
 		$this->assertStringContainsString( 'data-ax-visit', $html );
-		$this->assertStringContainsString( '<noscript><iframe class="ancrm-embed__frame" src="https://crm.test/form/' . Stub_CRM::FORM_ID . '"', $html );
+		$this->assertStringContainsString( '<noscript><iframe class="ancrm-embed__frame" src="https://crm.test/form/' . Stub_CRM::FORM_ID . '?ax_consent=denied"', $html );
 		$this->assertTrue( wp_script_is( 'ancrm-embed', 'enqueued' ) );
 		$this->assertStringContainsString( '"origin":"https:\/\/crm.test"', wp_scripts()->get_inline_script_data( 'ancrm-embed', 'before' ) );
 	}
@@ -42,7 +42,7 @@ final class SiteTest extends Test_Case {
 		$this->assertStringContainsString( '<button type="button" class="ancrm-embed__open wp-element-button" aria-haspopup="dialog"', $html );
 		$this->assertStringContainsString( '>Book a consultation</button>', $html );
 		$this->assertStringContainsString( '<dialog class="ancrm-embed__dialog', $html );
-		$this->assertStringContainsString( 'data-ancrm-src="https://crm.test/book/consultation?embed=true"', $html );
+		$this->assertStringContainsString( 'data-ancrm-src="https://crm.test/book/consultation?embed=true&#038;ax_consent=denied"', $html );
 	}
 
 	public function test_a_wrong_or_missing_form_shows_nothing_to_visitors() {
@@ -71,7 +71,7 @@ final class SiteTest extends Test_Case {
 		$this->assertSame( 'https://crm.test', $data['origin'] );
 		$this->assertSame( 'Plan your wedding flowers', $data['forms'][0]['name'] );
 		$this->assertSame( 'https://crm.test/content/forms/builder/' . Stub_CRM::FORM_ID, $data['forms'][0]['edit'] );
-		$this->assertSame( 'https://crm.test/book/consultation?embed=true', $data['pages'][0]['url'] );
+		$this->assertSame( 'https://crm.test/book/consultation?embed=true&ax_consent=denied', $data['pages'][0]['url'] );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 		$this->assertSame( 403, rest_get_server()->dispatch( $request )->get_status() );
@@ -98,8 +98,9 @@ final class SiteTest extends Test_Case {
 		$this->assertTrue( Site_Chat::shows_here() );
 
 		Site_Chat::enqueue();
+		$this->assertStringContainsString( 'window.ancrmChat = {"leads":false,"capture":true,"askInEurope":false}', wp_scripts()->get_inline_script_data( \AutomateNexus\CRM\Consent::SCRIPT, 'before' ) );
 		$tag = Site_Chat::add_key( '<script src="https://crm.test/messenger.js?ver=1.0.0" id="ancrm-messenger-js" async></script>', 'ancrm-messenger' );
-		$this->assertStringStartsWith( '<script data-key="msg_test123" src="https://crm.test/messenger.js', $tag );
+		$this->assertStringStartsWith( '<script data-key="msg_test123" data-consent="ask" src="https://crm.test/messenger.js', $tag );
 		$this->assertSame( 'https://crm.test/messenger.js', wp_scripts()->registered['ancrm-messenger']->src );
 	}
 
@@ -151,9 +152,9 @@ final class SiteTest extends Test_Case {
 		unset( $_GET['key'] );
 	}
 
-	public function test_no_browser_purchase_when_another_plugin_sends_purchases() {
+	public function test_no_browser_purchase_when_purchases_to_meta_is_off() {
 		$this->checkout_page();
-		Settings::save_store( array_merge( Settings::store(), array( 'meta_purchases' => 'other' ) ) );
+		Settings::save_tools( array_merge( Settings::tools(), array( 'meta_purchases' => false ) ) );
 		$order = wc_create_order();
 		$order->save();
 		$this->go_to( $order->get_checkout_order_received_url() );

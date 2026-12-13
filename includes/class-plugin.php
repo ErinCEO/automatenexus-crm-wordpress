@@ -66,6 +66,7 @@ final class Plugin {
 	public static function loaded() {
 		Installer::maybe_upgrade();
 
+		Consent::register();
 		Sender::register();
 		Connect::register();
 		Embeds::register();
@@ -125,8 +126,8 @@ final class Plugin {
 		}
 		$text  = '<p class="privacy-policy-tutorial">' . esc_html__( 'AutomateNexus CRM is the customer relationship manager this site is connected to. Adjust these suggestions to what you turned on.', 'automatenexus-crm' ) . '</p>';
 		$text .= '<p>' . esc_html__( 'When you fill in a form, book a time or chat with us on this site, what you enter goes to our customer relationship manager, AutomateNexus CRM. When you buy from our store, or type your email address at checkout, your order or cart (your name, email address, phone number, billing address and what you bought) is sent to it too.', 'automatenexus-crm' ) . '</p>';
-		$text .= '<p>' . esc_html__( 'To know which advertisement or campaign brought you here, this site keeps the address you first arrived at, the page you came from and any advertising click or campaign tags in a cookie named ancrm_visit for 90 days, and sends them with your form entry or order.', 'automatenexus-crm' ) . '</p>';
-		$text .= '<p>' . esc_html__( 'If our Meta (Facebook) pixel is on, your browser loads it from connect.facebook.net and tells Meta which pages and products you viewed and what you bought; our customer relationship manager may also send your purchase to Meta.', 'automatenexus-crm' ) . '</p>';
+		$text .= '<p>' . esc_html__( 'If ad and visit capture is on: to know which advertisement or campaign brought you here, this site keeps the address you first arrived at, the page you came from and any advertising click or campaign tags in a cookie named ancrm_visit for 90 days, and sends them with your form entry or order.', 'automatenexus-crm' ) . '</p>';
+		$text .= '<p>' . esc_html__( 'If our Meta (Facebook) pixel is on, your browser loads it from connect.facebook.net; it keeps Meta\'s cookies _fbp and, when you came from a Meta ad, _fbc, and tells Meta which pages and products you viewed, what you put in the cart and, if sending purchases to Meta is on, what you bought. A cookie named ancrm_px lasts until you close the browser and lets the page tell the pixel what you just added to the cart. If sending purchases or leads to Meta is on, our customer relationship manager tells Meta of your purchase or enquiry with your name, email address, phone number and address in scrambled (hashed) form and, only if you allowed marketing cookies, Meta\'s browser cookies, your IP address and your browser.', 'automatenexus-crm' ) . '</p>';
 		/* translators: %s: the address of AutomateNexus CRM's privacy policy. */
 		$text .= '<p>' . sprintf( esc_html__( 'AutomateNexus CRM\'s privacy policy: %s', 'automatenexus-crm' ), esc_url( Endpoints::privacy() ) ) . '</p>';
 		wp_add_privacy_policy_content( __( 'AutomateNexus CRM', 'automatenexus-crm' ), wp_kses_post( $text ) );

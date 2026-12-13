@@ -58,16 +58,25 @@ if ( '' === $ancrm_messenger['key'] ) {
 	$ancrm_chat = array( 'on', __( 'On, every page', 'automatenexus-crm' ), __( 'Replies arrive in the CRM.', 'automatenexus-crm' ) );
 }
 
-// Meta pixel.
+// Meta: the pixel, purchases and leads, each off until the owner turns it on.
 if ( '' === $ancrm_pixel['pixel_id'] ) {
-	$ancrm_px = array( 'off', __( 'Not available', 'automatenexus-crm' ), __( 'Connect Meta in the CRM to use its pixel on this site.', 'automatenexus-crm' ) );
-} elseif ( '' !== $ancrm_other['name'] ) {
-	/* translators: %s: a plugin's name, such as "PixelYourSite". */
-	$ancrm_px = array( 'off', __( 'Off', 'automatenexus-crm' ), sprintf( __( '%s already adds a pixel to this site.', 'automatenexus-crm' ), $ancrm_other['name'] ) );
-} elseif ( ! $ancrm_tools['pixel'] ) {
-	$ancrm_px = array( 'off', __( 'Off', 'automatenexus-crm' ), Pixel::dataset_label( $ancrm_pixel['pixel_id'] ) );
+	$ancrm_px = array( 'off', __( 'Not available', 'automatenexus-crm' ), __( 'Connect Meta in the CRM to use its pixel, or send it purchases or leads, from this site.', 'automatenexus-crm' ) );
 } else {
-	$ancrm_px = array( 'on', __( 'On', 'automatenexus-crm' ), Pixel::dataset_label( $ancrm_pixel['pixel_id'] ) . ' · ' . Pixel::consent_sentence( true ) );
+	if ( '' !== $ancrm_other['name'] ) {
+		/* translators: %s: a plugin's name, such as "PixelYourSite". */
+		$ancrm_bits = array( sprintf( __( 'No pixel: %s adds one', 'automatenexus-crm' ), $ancrm_other['name'] ) );
+	} elseif ( $ancrm_tools['pixel'] ) {
+		/* translators: %s: how it waits for visitors, such as "asks Complianz before it loads". */
+		$ancrm_bits = array( sprintf( __( 'Pixel on, %s', 'automatenexus-crm' ), Pixel::consent_sentence( true ) ) );
+	} else {
+		$ancrm_bits = array( __( 'Pixel off', 'automatenexus-crm' ) );
+	}
+	if ( class_exists( 'WooCommerce' ) ) {
+		$ancrm_bits[] = Settings::tool( 'meta_purchases' ) ? __( 'purchases on', 'automatenexus-crm' ) : __( 'purchases off', 'automatenexus-crm' );
+	}
+	$ancrm_bits[] = $ancrm_tools['meta_leads'] ? __( 'leads on', 'automatenexus-crm' ) : __( 'leads off', 'automatenexus-crm' );
+	$ancrm_any    = ( $ancrm_tools['pixel'] && '' === $ancrm_other['name'] ) || $ancrm_tools['meta_leads'] || ( class_exists( 'WooCommerce' ) && Settings::tool( 'meta_purchases' ) );
+	$ancrm_px     = array( $ancrm_any ? 'on' : 'off', $ancrm_any ? __( 'On', 'automatenexus-crm' ) : __( 'Off', 'automatenexus-crm' ), Pixel::dataset_label( $ancrm_pixel['pixel_id'] ) . '. ' . implode( ' · ', $ancrm_bits ) . '.' );
 }
 
 $ancrm_store = class_exists( 'WooCommerce' ) && current_user_can( 'manage_woocommerce' );
@@ -158,9 +167,13 @@ $ancrm_store = class_exists( 'WooCommerce' ) && current_user_can( 'manage_woocom
 	</div>
 
 	<div class="ancrm-fi">
-		<div class="ancrm-fi__top"><b><?php esc_html_e( 'Meta pixel', 'automatenexus-crm' ); ?></b><span class="ancrm-pill is-<?php echo esc_attr( $ancrm_px[0] ); ?>"><?php echo esc_html( $ancrm_px[1] ); ?></span></div>
+		<div class="ancrm-fi__top"><b><?php esc_html_e( 'Meta', 'automatenexus-crm' ); ?></b><span class="ancrm-pill is-<?php echo esc_attr( $ancrm_px[0] ); ?>"><?php echo esc_html( $ancrm_px[1] ); ?></span></div>
 		<span class="ancrm-muted"><?php echo esc_html( $ancrm_px[2] ); ?></span>
-		<a class="ancrm-link" href="<?php echo esc_url( Admin::url( 'tools' ) . '#ancrm-pixel' ); ?>"><?php esc_html_e( 'Change', 'automatenexus-crm' ); ?></a>
+		<?php if ( '' === $ancrm_pixel['pixel_id'] ) : ?>
+			<a class="ancrm-link" href="<?php echo esc_url( Admin::meta_in_crm() ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Connect Meta in the CRM', 'automatenexus-crm' ); ?></a>
+		<?php else : ?>
+			<a class="ancrm-link" href="<?php echo esc_url( Admin::url( 'tools' ) . '#ancrm-pixel' ); ?>"><?php esc_html_e( 'Change', 'automatenexus-crm' ); ?></a>
+		<?php endif; ?>
 	</div>
 
 	<?php
@@ -204,5 +217,5 @@ $ancrm_store = class_exists( 'WooCommerce' ) && current_user_can( 'manage_woocom
 	<input type="hidden" name="action" value="ancrm_disconnect">
 	<?php wp_nonce_field( 'ancrm_disconnect' ); ?>
 	<button type="submit" class="button ancrm-button-danger"><?php esc_html_e( 'Disconnect', 'automatenexus-crm' ); ?></button>
-	<span class="ancrm-muted"><?php esc_html_e( 'Disconnecting stops the forms, chat and sync on this site. What is already in the CRM stays.', 'automatenexus-crm' ); ?></span>
+	<span class="ancrm-muted"><?php esc_html_e( 'Disconnecting stops the forms, chat and sync on this site and turns off everything for Meta. What is already in the CRM stays.', 'automatenexus-crm' ); ?></span>
 </form>

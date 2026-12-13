@@ -93,14 +93,31 @@ The plugin's ids:
 - `form_entry`: `{"plugin":"cf7"|"wpforms"|"gravityforms"|"elementor"|"fluentforms","form_id","form_name","entry_id","fields":{"email","first_name","last_name","name","phone","company","message"},"extra":{"<label>":"<value>"},"page_url","referrer","visit":Visit,"meta":{"fbp","fbc","consent","ip","user_agent","event_id"},"submitted_at"}`.
 
 Visit = `{"landing_page","referrer","first_seen_at"|null,"utm":{"source","medium","campaign","content","term"},"click_ids":{"fbclid","gclid",…}}`
-(empty objects when nothing was captured).
+(empty objects when nothing was captured: visit capture is off, or the visitor does not allow marketing cookies).
+
+`meta` is what Meta may be told through the CRM. `consent` is `granted`, `unknown` (no cookie plugin asks visitors on
+the site) or `denied`; `denied` means the CRM sends Meta nothing of it, and then every other value is empty. It is
+`denied` unless the site's owner turned "Purchases to Meta" (orders) or "Leads to Meta" (form entries) on and the
+visitor did not say no; for past orders, renewals and orders made in the admin; and, with no cookie plugin and
+`pixel.ask_in_europe` on, for a buyer in Europe and for every form entry. `fbp`, `fbc`, `ip` and `user_agent` are sent
+only when it is `granted`, and so is Meta's ad click (`fbclid`) in a form entry's `page_url` (the CRM can make `fbc`
+from it). An order's `page_url` and an entry's never carry a WooCommerce order's `key`. Once "Ad and visit capture" is
+off, what still waits is sent with an empty Visit, no `referrer` and no tags in `page_url`.
 
 ## Rules the CRM relies on
 
 - The browser's Purchase is sent on the thank-you page, once per order:
   `fbq('track','Purchase',{value,currency,…},{eventID: <the order's _ancrm_event_id>})`, only when this plugin loads
-  the pixel (a pixel id from `hello`, no other Meta pixel or plugin, consent) and "Purchases to Meta" is "crm".
-- `meta.event_id` is made at checkout and kept on the order as `_ancrm_event_id`.
-- An embedded page is a frame of `{APP}/form/<id>` or `{APP}/book/<slug>?embed=true` with the visit passed on (the
-  page's ad click ids, ad id and `utm_*`, `ax_page`, `ax_ref`), fitted to `{"type":"form:height","height":n}` and
+  the pixel (a pixel id from `hello`, no other Meta pixel or plugin, consent) and "Purchases to Meta" is on.
+- `settings.meta_purchases` is "crm" only while "Purchases to Meta" is on in the plugin, which is where it is turned on:
+  the plugin never takes it from the CRM's copy, and sends its own when they differ. Its default is "other" (none sent).
+- The site chat's script tag has `data-consent="ask"` beside `data-key`: the loader asks `window.AutomateNexusPage()`,
+  `{"consent":"granted"|"denied"?,"visit":bool}`. `denied`: Meta is told nothing of a lead from the chat. `visit` false:
+  no ad click, campaign tags or referrer are passed on. No answer counts as `denied` and false.
+- `meta.event_id` is made at checkout (when "Purchases to Meta" is on) and kept on the order as `_ancrm_event_id`.
+- An embedded page is a frame of `{APP}/form/<id>` or `{APP}/book/<slug>?embed=true` with `ax_page` (the page it is on)
+  and `ax_consent`: `denied` (no pixel, nothing to Meta: always in the editor, and unless "Leads to Meta" is on),
+  `granted`, or `ask` (no cookie plugin on the site: the CRM's own rule). A later answer is posted to it as
+  `{"type":"ax:consent","consent":…}`. With visit capture on and not `denied`, the visit is passed on too (ad click ids,
+  ad id and `utm_*`, `ax_ref`). It is fitted to `{"type":"form:height","height":n}` and
   `{"type":"booking:height","height":n}` posted from `{APP}`'s origin.

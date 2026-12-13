@@ -40,6 +40,12 @@ test( 'turning the site chat on puts the CRM chat with its key on every page', a
 	await expect
 		.poll( () => site.evaluate( () => window.__ancrmMessenger ) )
 		.toBe( 'msg_e2e123' );
+	// The chat asks what it may be told of the visitor; with nothing else turned on, no ad tags and no Meta.
+	expect( await site.evaluate( () => window.__ancrmAsks ) ).toBe( 'ask' );
+	expect( await site.evaluate( () => window.AutomateNexusPage() ) ).toEqual( {
+		visit: false,
+		consent: 'denied',
+	} );
 	await visitor.close();
 
 	await page.goto( '/wp-admin/admin.php?page=automatenexus-crm' );

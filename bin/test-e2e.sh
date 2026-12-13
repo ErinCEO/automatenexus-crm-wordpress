@@ -32,6 +32,8 @@ done
 
 bin/build-zip.sh >/dev/null
 (cd "$DIR" && npx wp-env start)
+# A site made with an earlier WordPress asks for a database update before any admin screen.
+(cd "$DIR" && npx wp-env run cli wp core update-db >/dev/null)
 (cd "$DIR" && npx wp-env run cli wp plugin check automatenexus-crm --include-experimental)
 npx playwright install chromium >/dev/null
 WP_ENV_DIR="$DIR" WP_BASE_URL="$URL" npx playwright test -c tests/e2e/playwright.config.js "$@"

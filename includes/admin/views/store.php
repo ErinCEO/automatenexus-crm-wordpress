@@ -9,6 +9,8 @@
  */
 
 use AutomateNexus\CRM\Admin;
+use AutomateNexus\CRM\Connection;
+use AutomateNexus\CRM\Consent;
 use AutomateNexus\CRM\Pixel;
 use AutomateNexus\CRM\Queue;
 use AutomateNexus\CRM\Settings;
@@ -96,13 +98,40 @@ $ancrm_chips = static function ( $name, array $refs, array $picker, $label ) {
 		<p class="ancrm-muted"><?php esc_html_e( 'Tags for buyers of one product are set on that product, in its "AutomateNexus CRM" box.', 'automatenexus-crm' ); ?></p>
 	</div>
 
-	<div class="ancrm-box">
+	<div class="ancrm-box" id="ancrm-purchases">
 		<h2><?php esc_html_e( 'Purchases to Meta', 'automatenexus-crm' ); ?></h2>
-		<label class="ancrm-row"><input type="radio" name="meta_purchases" value="crm" <?php checked( 'crm', $ancrm_store['meta_purchases'] ); ?>> <span><?php esc_html_e( 'The CRM sends them, with the pixel on this site using the same event IDs', 'automatenexus-crm' ); ?></span></label>
-		<label class="ancrm-row"><input type="radio" name="meta_purchases" value="other" <?php checked( 'other', $ancrm_store['meta_purchases'] ); ?>> <span><?php esc_html_e( 'Another plugin already sends them. The CRM keeps the orders and sends nothing to Meta.', 'automatenexus-crm' ); ?></span></label>
+		<div class="ancrm-row">
+			<label class="ancrm-switch">
+				<input type="checkbox" role="switch" name="meta_purchases" value="1" <?php checked( Settings::tool( 'meta_purchases' ) ); ?>>
+				<span class="ancrm-switch__track" aria-hidden="true"></span>
+				<span class="ancrm-switch__label"><?php esc_html_e( 'Let the CRM send paid orders to Meta (Facebook)', 'automatenexus-crm' ); ?></span>
+			</label>
+		</div>
+		<p class="ancrm-muted"><?php esc_html_e( 'On, the CRM tells Meta what was bought and the total, with the buyer\'s name, email address, phone number and address in scrambled (hashed) form. Off, nothing of an order goes to Meta.', 'automatenexus-crm' ); ?></p>
 		<?php if ( '' !== $ancrm_other['name'] ) : ?>
 			<?php /* translators: %s: a plugin's name, such as "Meta for WooCommerce". */ ?>
-			<p class="ancrm-muted"><?php echo esc_html( sprintf( __( '%s is active on this site, so this was set to "Another plugin" for you, and this plugin adds no pixel. Change it if that plugin does not send purchases.', 'automatenexus-crm' ), $ancrm_other['name'] ) ); ?></p>
+			<p class="ancrm-muted"><?php echo esc_html( sprintf( __( '%s is active on this site, so this plugin adds no pixel. If it already sends purchases to Meta, leave this off so none is counted twice.', 'automatenexus-crm' ), $ancrm_other['name'] ) ); ?></p>
+		<?php elseif ( '' === Connection::pixel()['pixel_id'] ) : ?>
+			<p class="ancrm-muted">
+				<?php esc_html_e( 'Meta is not connected in the CRM yet, so nothing goes until it is.', 'automatenexus-crm' ); ?>
+				<a href="<?php echo esc_url( Admin::meta_in_crm() ); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Connect Meta in the CRM', 'automatenexus-crm' ); ?></a>
+			</p>
+		<?php else : ?>
+			<p class="ancrm-muted">
+				<?php echo esc_html( Admin::meta_consent_sentence( 'purchases' ) ); ?>
+				<?php if ( Consent::asks() && ! Consent::has_cookie_plugin() && '' !== Admin::consent_api_install() ) : ?>
+					<a href="<?php echo esc_url( Admin::consent_api_install() ); ?>"><?php esc_html_e( 'Add WP Consent API', 'automatenexus-crm' ); ?></a>
+				<?php endif; ?>
+			</p>
+			<p class="ancrm-muted">
+				<?php
+				printf(
+					/* translators: %s: a link to the Site tools screen. */
+					esc_html__( 'The pixel on this site (%s), when it is on, counts the same purchase with the same event ID, so Meta counts it once.', 'automatenexus-crm' ),
+					'<a href="' . esc_url( Admin::url( 'tools' ) . '#ancrm-pixel' ) . '">' . esc_html__( 'Site tools', 'automatenexus-crm' ) . '</a>'
+				);
+				?>
+			</p>
 		<?php endif; ?>
 	</div>
 

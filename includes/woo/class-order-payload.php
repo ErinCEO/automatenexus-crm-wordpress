@@ -8,6 +8,7 @@
 
 namespace AutomateNexus\CRM\Woo;
 
+use AutomateNexus\CRM\Settings;
 use AutomateNexus\CRM\Visit;
 
 defined( 'ABSPATH' ) || exit;
@@ -21,6 +22,9 @@ final class Order_Payload {
 	const META_VISIT    = '_ancrm_visit';
 	const META_BROWSER  = '_ancrm_browser';
 
+	/** The rules an order's kept answer was taken under; one kept under earlier rules counts for nothing. */
+	const BROWSER_RULE = 2;
+
 	/**
 	 * The order's data.
 	 *
@@ -29,9 +33,6 @@ final class Order_Payload {
 	 * @return array
 	 */
 	public static function build( \WC_Order $order, $imported = false ) {
-		$browser = $order->get_meta( self::META_BROWSER );
-		$browser = is_array( $browser ) ? $browser : array();
-
 		return array(
 			'id'                   => (int) $order->get_id(),
 			'number'               => (string) $order->get_order_number(),
@@ -53,17 +54,56 @@ final class Order_Payload {
 			'shipping'             => self::shipping( $order ),
 			'items'                => self::items( $order ),
 			'refunds'              => self::refunds( $order ),
-			'visit'                => Visit::from_kept( $order->get_meta( self::META_VISIT ) ),
-			'meta'                 => array(
-				'event_id'   => (string) $order->get_meta( self::META_EVENT_ID ),
-				'fbp'        => isset( $browser['fbp'] ) ? (string) $browser['fbp'] : '',
-				'fbc'        => isset( $browser['fbc'] ) ? (string) $browser['fbc'] : '',
-				'consent'    => isset( $browser['consent'] ) && in_array( $browser['consent'], array( 'granted', 'denied' ), true ) ? $browser['consent'] : 'unknown',
-				'ip'         => (string) $order->get_customer_ip_address(),
-				'user_agent' => (string) $order->get_customer_user_agent(),
-				'page_url'   => (string) $order->get_checkout_order_received_url(),
-			),
+			'visit'                => Visit::from_kept( Settings::tool( 'capture' ) ? $order->get_meta( self::META_VISIT ) : null ),
+			'meta'                 => self::meta( $order, $imported ),
 			'imported'             => (bool) $imported,
+		);
+	}
+
+	/**
+	 * Nothing for Meta, and the CRM told to send Meta nothing.
+	 *
+	 * @return array
+	 */
+	public static function no_meta() {
+		return array(
+			'event_id'   => '',
+			'fbp'        => '',
+			'fbc'        => '',
+			'consent'    => 'denied',
+			'ip'         => '',
+			'user_agent' => '',
+			'page_url'   => '',
+		);
+	}
+
+	/**
+	 * What the CRM may tell Meta of this purchase: nothing unless the owner turned "Purchases to
+	 * Meta" on and the buyer's answer, kept as they checked out, was not a no. What says which
+	 * browser it was (Meta's cookies, the address, the browser) goes only with a yes. An order
+	 * nobody answered for (made in the admin, a renewal, from before it was turned on) has none.
+	 *
+	 * @param \WC_Order $order    The order.
+	 * @param bool      $imported Whether it is a past order brought in.
+	 * @return array
+	 */
+	private static function meta( \WC_Order $order, $imported ) {
+		$kept   = $order->get_meta( self::META_BROWSER );
+		$kept   = is_array( $kept ) ? $kept : array();
+		$answer = isset( $kept['consent'] ) && isset( $kept['rule'] ) && self::BROWSER_RULE <= (int) $kept['rule'] ? $kept['consent'] : '';
+		if ( $imported || ! Settings::tool( 'meta_purchases' ) || ! in_array( $answer, array( 'granted', 'unknown' ), true ) ) {
+			return self::no_meta();
+		}
+		$yes = 'granted' === $answer;
+		return array(
+			'event_id'   => (string) $order->get_meta( self::META_EVENT_ID ),
+			'fbp'        => $yes && isset( $kept['fbp'] ) ? (string) $kept['fbp'] : '',
+			'fbc'        => $yes && isset( $kept['fbc'] ) ? (string) $kept['fbc'] : '',
+			'consent'    => $answer,
+			'ip'         => $yes ? (string) $order->get_customer_ip_address() : '',
+			'user_agent' => $yes ? (string) $order->get_customer_user_agent() : '',
+			// Without the order's key, which opens the order to whoever has it.
+			'page_url'   => (string) remove_query_arg( 'key', $order->get_checkout_order_received_url() ),
 		);
 	}
 
